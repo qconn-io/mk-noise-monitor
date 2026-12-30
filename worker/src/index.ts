@@ -26,6 +26,19 @@ import {
 const SECONDS_PER_DAY = 86400;
 const BASELINE_WINDOW_DAYS = 7;
 const UPCOMING_SLOTS_DAYS = 7;
+const MINUTE_CONTEXT_TTL_SEC = 30;
+
+interface CachedMinuteContext {
+  readonly cachedAtSec: number;
+  readonly baseline: ReturnType<typeof computeQuietBaseline>;
+  readonly rollupsToday: readonly Rollup1m[];
+  readonly liveCourseSlots: readonly PublicCourseSlot[];
+}
+
+const liveMinuteContextCache = new WeakMap<
+  D1DatabaseBinding,
+  CachedMinuteContext
+>();
 
 export const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -264,6 +277,9 @@ async function handleIngest(
   );
 
   await env.DB.batch(statements);
+  if (batch.rollups_1m.length > 0 || batch.course_slots.length > 0) {
+    liveMinuteContextCache.delete(env.DB);
+  }
 
   return jsonResponse({
     ok: true,
@@ -287,6 +303,27 @@ async function handleLive(
   const baselineStartTs = nowSec - BASELINE_WINDOW_DAYS * SECONDS_PER_DAY;
   const slotsEndTs = nowSec + UPCOMING_SLOTS_DAYS * SECONDS_PER_DAY;
 
+  const cached = liveMinuteContextCache.get(env.DB);
+  const cacheFresh =
+    cached !== undefined &&
+    nowSec >= cached.cachedAtSec &&
+    nowSec - cached.cachedAtSec < MINUTE_CONTEXT_TTL_SEC;
+
+  if (cacheFresh) {
+    const [state, samples2s] = await Promise.all([
+      queryMonitorState(env.DB),
+      querySamples2s(env.DB, query.value.since, nowSec),
+    ]);
+    return jsonResponse({
+      server_ts: nowSec,
+      state,
+      baseline: cached.baseline,
+      samples_2s: samples2s,
+      rollups_today_1m: cached.rollupsToday,
+      course_slots: cached.liveCourseSlots,
+    });
+  }
+
   const [state, samples2s, rollups7d, slots7d] = await Promise.all([
     queryMonitorState(env.DB),
     querySamples2s(env.DB, query.value.since, nowSec),
@@ -301,6 +338,12 @@ async function handleLive(
   const liveCourseSlots = slots7d.filter(
     (slot) => slot.end_ts >= todayStartTs && slot.start_ts <= slotsEndTs,
   );
+  liveMinuteContextCache.set(env.DB, {
+    cachedAtSec: nowSec,
+    baseline,
+    rollupsToday,
+    liveCourseSlots,
+  });
 
   return jsonResponse({
     server_ts: nowSec,
