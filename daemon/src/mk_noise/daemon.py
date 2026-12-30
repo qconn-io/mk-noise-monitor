@@ -1,7 +1,9 @@
 """Async sensor daemon orchestrating state transitions, ALSA stream lifecycle, schedule sync, and uploads."""
 
 import asyncio
+from collections import deque
 import datetime
+import math
 from pathlib import Path
 import subprocess
 import time
@@ -14,7 +16,7 @@ from mk_noise.alsa import (
     resolve_capture_device,
 )
 from mk_noise.call_guard import CallGuard
-from mk_noise.dsp import AcousticProcessor, FrameMetrics
+from mk_noise.dsp import AcousticProcessor, FrameMetrics, energy_avg_db
 from mk_noise.schedule import (
     BERLIN_TZ,
     evaluate_schedule_window,
@@ -68,6 +70,7 @@ class NoiseMonitorDaemon:
 
         self.runtime_state: RuntimeState = RuntimeState.IDLE_SCHEDULE
         self.latest_frame: FrameMetrics | None = None
+        self._recent_clean_frames: deque[FrameMetrics] = deque(maxlen=15)
         self.in_schedule_window: bool = False
         self.current_window_end_ts: int | None = None
         self.next_window_start_ts: int | None = None
@@ -94,7 +97,15 @@ class NoiseMonitorDaemon:
         if self.runtime_state != RuntimeState.CAPTURING:
             return
         self.latest_frame = frame
+        if not frame.is_local_transient:
+            self._recent_clean_frames.append(frame)
         self.store.record_sample(frame)
+
+    def _recent_10s_clean_laeq(self) -> float | None:
+        if not self._recent_clean_frames:
+            return None
+        recent_five = list(self._recent_clean_frames)[-5:]
+        return round(energy_avg_db([f.laeq for f in recent_five]), 2)
 
     async def step_once(self) -> None:
         now_ts = int(time.time())
@@ -244,10 +255,92 @@ class NoiseMonitorDaemon:
         return self.status_dict()
 
     async def reload_config(self) -> dict[str, Any]:
+        old_offset = self.config.calibration_offset_db
         self.config = load_config(self.data_dir)
+        delta = self.config.calibration_offset_db - old_offset
         self.processor.calibration_offset_db = self.config.calibration_offset_db
+        if delta != 0.0:
+            self._shift_buffered_frames(delta)
         self._last_device_probe_mono = 0.0
         await self.step_once()
+        return self.status_dict()
+
+    def _shift_buffered_frames(self, delta_db: float) -> None:
+        if delta_db == 0.0:
+            return
+        self._recent_clean_frames = deque(
+            (
+                FrameMetrics(
+                    ts=f.ts,
+                    laeq=round(f.laeq + delta_db, 2),
+                    lafmax=round(f.lafmax + delta_db, 2),
+                    leq_speech=round(f.leq_speech + delta_db, 2),
+                    leq_high=round(f.leq_high + delta_db, 2),
+                    is_local_transient=f.is_local_transient,
+                )
+                for f in self._recent_clean_frames
+            ),
+            maxlen=self._recent_clean_frames.maxlen,
+        )
+        if self.latest_frame is not None:
+            lf = self.latest_frame
+            self.latest_frame = FrameMetrics(
+                ts=lf.ts,
+                laeq=round(lf.laeq + delta_db, 2),
+                lafmax=round(lf.lafmax + delta_db, 2),
+                leq_speech=round(lf.leq_speech + delta_db, 2),
+                leq_high=round(lf.leq_high + delta_db, 2),
+                is_local_transient=lf.is_local_transient,
+            )
+
+    async def quick_calibrate(
+        self,
+        reference_dba: float | None = None,
+        explicit_offset_db: float | None = None,
+    ) -> dict[str, Any]:
+        if explicit_offset_db is not None:
+            raw_explicit = float(explicit_offset_db)
+            if not math.isfinite(raw_explicit) or not (-120.0 <= raw_explicit <= 120.0):
+                raise ValueError("explicit_offset_db must be a finite number between -120 and 120")
+            new_offset = round(raw_explicit, 2)
+        elif reference_dba is not None:
+            target_ref = float(reference_dba)
+            if not math.isfinite(target_ref) or not (10.0 <= target_ref <= 140.0):
+                raise ValueError("reference_dba must be a finite number between 10 and 140 dB(A)")
+            measured_clean = self._recent_10s_clean_laeq()
+            if measured_clean is None:
+                if self.latest_frame is None:
+                    raise ValueError(
+                        "No live acoustic frame captured yet; enable capture first or set a manual offset"
+                    )
+                measured_clean = self.latest_frame.laeq
+            uncalibrated_laeq = measured_clean - self.config.calibration_offset_db
+            new_offset = round(target_ref - uncalibrated_laeq, 2)
+        else:
+            raise ValueError("Provide either reference_dba or explicit_offset_db")
+
+        delta = new_offset - self.config.calibration_offset_db
+        self.config.calibration_offset_db = new_offset
+        self.config.calibrated = True
+        save_config(self.config, self.data_dir)
+        self.processor.calibration_offset_db = new_offset
+        self._shift_buffered_frames(delta)
+
+        now_ts = int(time.time())
+        self._last_upload_mono = time.monotonic()
+        snap = build_public_state_snapshot(
+            runtime_state=self.runtime_state,
+            mode=self.config.parsed_mode(),
+            config=self.config,
+            current_window_end_ts=self.current_window_end_ts,
+            next_window_start_ts=self.next_window_start_ts,
+            now_ts=now_ts,
+        )
+        await self.uploader.flush_once(
+            config=self.config,
+            state=snap,
+            force_heartbeat=True,
+        )
         return self.status_dict()
 
     async def sync_schedule(self, days: int = 7) -> int:
@@ -281,6 +374,7 @@ class NoiseMonitorDaemon:
 
         devices = discover_capture_devices()
         today_courses = self.store.get_courses_in_range(day_start, day_end)
+        transient_stats = self.store.transient_stats_today(now_ts=now_ts)
         windows = self.store.get_capture_windows(now_ts=now_ts)
         today_windows = [
             {
@@ -336,10 +430,16 @@ class NoiseMonitorDaemon:
                     "laeq": self.latest_frame.laeq,
                     "lafmax": self.latest_frame.lafmax,
                     "leq_speech": self.latest_frame.leq_speech,
+                    "leq_high": self.latest_frame.leq_high,
+                    "crest_db": round(self.latest_frame.lafmax - self.latest_frame.laeq, 2),
+                    "is_local_transient": self.latest_frame.is_local_transient,
                 }
                 if self.latest_frame is not None
                 else None
             ),
+            "recent_10s_clean_laeq": self._recent_10s_clean_laeq(),
+            "transients_filtered_today": transient_stats["filtered_frames_today"],
+            "total_frames_today": transient_stats["total_frames_today"],
             "calibrated": self.config.calibrated,
             "calibration_offset_db": self.config.calibration_offset_db,
             "hardware_floor_dba": self.config.hardware_floor_dba,

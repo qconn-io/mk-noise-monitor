@@ -136,6 +136,8 @@ CREATE TABLE IF NOT EXISTS samples_2s (
     laeq REAL NOT NULL,
     lafmax REAL NOT NULL,
     leq_speech REAL NOT NULL,
+    leq_high REAL NOT NULL DEFAULT 0.0,
+    is_local_transient INTEGER NOT NULL DEFAULT 0,
     uploaded INTEGER DEFAULT 0
 );
 
@@ -174,8 +176,28 @@ class LocalStore:
         self._conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA_SQL)
+        self._migrate_samples_2s_columns()
         self._open_minute_ts: int | None = None
         self.recover_unfinalized_minutes(now_ts=now_ts)
+
+    def _migrate_samples_2s_columns(self) -> None:
+        cols = {
+            str(row["name"])
+            for row in self._conn.execute("PRAGMA table_info(samples_2s)").fetchall()
+        }
+        altered = False
+        if "leq_high" not in cols:
+            self._conn.execute(
+                "ALTER TABLE samples_2s ADD COLUMN leq_high REAL NOT NULL DEFAULT 0.0"
+            )
+            altered = True
+        if "is_local_transient" not in cols:
+            self._conn.execute(
+                "ALTER TABLE samples_2s ADD COLUMN is_local_transient INTEGER NOT NULL DEFAULT 0"
+            )
+            altered = True
+        if altered:
+            self._conn.commit()
 
     def recover_unfinalized_minutes(self, now_ts: int | None = None) -> int:
         ref_minute = ((int(time.time()) if now_ts is None else int(now_ts)) // 60) * 60
@@ -184,7 +206,7 @@ class LocalStore:
             SELECT (s.ts / 60) * 60 AS m_ts, COUNT(*) AS cnt, r.sample_count AS r_cnt
             FROM samples_2s s
             LEFT JOIN rollups_1m r ON r.minute_ts = (s.ts / 60) * 60
-            WHERE (s.ts / 60) * 60 < ?
+            WHERE (s.ts / 60) * 60 < ? AND s.is_local_transient = 0
             GROUP BY m_ts
             HAVING r_cnt IS NULL OR r_cnt < cnt
             ORDER BY m_ts ASC
@@ -206,12 +228,23 @@ class LocalStore:
         if self._open_minute_ts is not None and minute_ts != self._open_minute_ts:
             finalized = self.finalize_minute(self._open_minute_ts)
 
+        transient_flag = 1 if frame.is_local_transient else 0
+        uploaded_flag = 1 if frame.is_local_transient else 0
         self._conn.execute(
             """
-            INSERT OR REPLACE INTO samples_2s (ts, laeq, lafmax, leq_speech, uploaded)
-            VALUES (?, ?, ?, ?, 0)
+            INSERT OR REPLACE INTO samples_2s
+                (ts, laeq, lafmax, leq_speech, leq_high, is_local_transient, uploaded)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (int(frame.ts), float(frame.laeq), float(frame.lafmax), float(frame.leq_speech)),
+            (
+                int(frame.ts),
+                float(frame.laeq),
+                float(frame.lafmax),
+                float(frame.leq_speech),
+                float(frame.leq_high),
+                transient_flag,
+                uploaded_flag,
+            ),
         )
         self._conn.commit()
         self._open_minute_ts = minute_ts
@@ -228,7 +261,7 @@ class LocalStore:
         aligned = (int(minute_ts) // 60) * 60
         rows = self._conn.execute(
             """
-            SELECT laeq, lafmax, leq_speech
+            SELECT ts, laeq, lafmax, leq_speech, is_local_transient
             FROM samples_2s
             WHERE ts >= ? AND ts < ?
             ORDER BY ts ASC
@@ -238,17 +271,59 @@ class LocalStore:
         if not rows:
             return None
 
-        laeq = round(energy_avg_db([float(r["laeq"]) for r in rows]), 2)
-        lafmax = round(max(float(r["lafmax"]) for r in rows), 2)
-        leq_speech = round(energy_avg_db([float(r["leq_speech"]) for r in rows]), 2)
-        count = len(rows)
+        clean_rows = [r for r in rows if int(r["is_local_transient"]) == 0]
+        if len(clean_rows) >= 5:
+            spike_filtered: list[sqlite3.Row] = []
+            for idx, row in enumerate(clean_rows):
+                if 0 < idx < (len(clean_rows) - 1):
+                    curr_laeq = float(row["laeq"])
+                    prev_laeq = float(clean_rows[idx - 1]["laeq"])
+                    next_laeq = float(clean_rows[idx + 1]["laeq"])
+                    if (curr_laeq - prev_laeq) >= 6.5 and (curr_laeq - next_laeq) >= 6.5:
+                        continue
+                spike_filtered.append(row)
+            clean_rows = spike_filtered
+
+        if not clean_rows:
+            self._conn.execute(
+                "DELETE FROM rollups_1m WHERE minute_ts = ? AND uploaded = 0",
+                (aligned,),
+            )
+            self._conn.commit()
+            return None
+
+        laeq = round(energy_avg_db([float(r["laeq"]) for r in clean_rows]), 2)
+        lafmax = round(max(float(r["lafmax"]) for r in clean_rows), 2)
+        leq_speech = round(energy_avg_db([float(r["leq_speech"]) for r in clean_rows]), 2)
+        count = len(clean_rows)
+
+        existing = self._conn.execute(
+            """
+            SELECT laeq, lafmax, leq_speech, sample_count, uploaded
+            FROM rollups_1m
+            WHERE minute_ts = ?
+            """,
+            (aligned,),
+        ).fetchone()
+        keep_uploaded = (
+            1
+            if (
+                existing is not None
+                and int(existing["uploaded"]) == 1
+                and float(existing["laeq"]) == laeq
+                and float(existing["lafmax"]) == lafmax
+                and float(existing["leq_speech"]) == leq_speech
+                and int(existing["sample_count"]) == count
+            )
+            else 0
+        )
 
         self._conn.execute(
             """
             INSERT OR REPLACE INTO rollups_1m (minute_ts, laeq, lafmax, leq_speech, sample_count, uploaded)
-            VALUES (?, ?, ?, ?, ?, 0)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (aligned, laeq, lafmax, leq_speech, count),
+            (aligned, laeq, lafmax, leq_speech, count, keep_uploaded),
         )
         self._conn.commit()
         return MinuteRollup(
@@ -348,9 +423,9 @@ class LocalStore:
 
         sample_rows = self._conn.execute(
             """
-            SELECT ts, laeq, lafmax, leq_speech
+            SELECT ts, laeq, lafmax, leq_speech, leq_high, is_local_transient
             FROM samples_2s
-            WHERE uploaded = 0 AND ts >= ?
+            WHERE uploaded = 0 AND is_local_transient = 0 AND ts >= ?
             ORDER BY ts ASC
             LIMIT ?
             """,
@@ -385,6 +460,8 @@ class LocalStore:
                 laeq=float(r["laeq"]),
                 lafmax=float(r["lafmax"]),
                 leq_speech=float(r["leq_speech"]),
+                leq_high=float(r["leq_high"]),
+                is_local_transient=bool(r["is_local_transient"]),
             )
             for r in sample_rows
         ]
@@ -445,7 +522,9 @@ class LocalStore:
 
     def pending_counts(self) -> dict[str, int]:
         s_cnt = int(
-            self._conn.execute("SELECT COUNT(*) FROM samples_2s WHERE uploaded = 0").fetchone()[0]
+            self._conn.execute(
+                "SELECT COUNT(*) FROM samples_2s WHERE uploaded = 0 AND is_local_transient = 0"
+            ).fetchone()[0]
         )
         r_cnt = int(
             self._conn.execute("SELECT COUNT(*) FROM rollups_1m WHERE uploaded = 0").fetchone()[0]
@@ -456,6 +535,27 @@ class LocalStore:
             ).fetchone()[0]
         )
         return {"samples_2s": s_cnt, "rollups_1m": r_cnt, "courses": c_cnt}
+
+    def transient_stats_today(self, now_ts: int | None = None) -> dict[str, int]:
+        ref_ts = int(time.time()) if now_ts is None else int(now_ts)
+        berlin_now = datetime.datetime.fromtimestamp(ref_ts, BERLIN_TZ)
+        berlin_midnight = berlin_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_start = int(berlin_midnight.timestamp())
+        day_end = int((berlin_midnight + datetime.timedelta(days=1)).timestamp())
+        row = self._conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total_cnt,
+                COALESCE(SUM(CASE WHEN is_local_transient != 0 THEN 1 ELSE 0 END), 0) AS filtered_cnt
+            FROM samples_2s
+            WHERE ts >= ? AND ts < ?
+            """,
+            (day_start, day_end),
+        ).fetchone()
+        return {
+            "filtered_frames_today": int(row["filtered_cnt"]) if row is not None else 0,
+            "total_frames_today": int(row["total_cnt"]) if row is not None else 0,
+        }
 
 
 def _ta_laerm_indoor_limit_dba(start_ts: int, end_ts: int, tz: ZoneInfo = BERLIN_TZ) -> float:
@@ -554,11 +654,18 @@ def export_private_csv(
                     r for r in rollups if c_start <= int(r["minute_ts"]) < c_end
                 ]
                 if not c_rollups:
+                    s_cols = {
+                        str(info["name"])
+                        for info in conn.execute("PRAGMA table_info(samples_2s)").fetchall()
+                    }
+                    transient_clause = (
+                        " AND is_local_transient = 0" if "is_local_transient" in s_cols else ""
+                    )
                     raw_2s = conn.execute(
-                        """
+                        f"""
                         SELECT (ts / 60) * 60 AS m_ts, laeq, lafmax, leq_speech
                         FROM samples_2s
-                        WHERE ts >= ? AND ts < ?
+                        WHERE ts >= ? AND ts < ?{transient_clause}
                         ORDER BY ts ASC
                         """,
                         (c_start, c_end),

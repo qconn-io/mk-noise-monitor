@@ -1,283 +1,337 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="MK Noise Level Monitor — Indoor Acoustic Trend and 200 to 1,000 Hz Voice-Band Reference">
-  <title>MK Noise Level Monitor — Indoor Acoustic Trend &amp; Voice-Band Guide</title>
+  <meta name="description" content="MK Noise Level Monitor — Orientierungshilfe für Kursraum &amp; Mischpult">
+  <title>MK Noise Level Monitor — Orientierungshilfe für Kursraum &amp; Mischpult</title>
   <link rel="stylesheet" href="./vendor/uPlot.min.css">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand-block">
-        <div class="eyebrow-row">
-          <span class="instrument-tag">Indoor Acoustic Trend &amp; Voice-Band Guide</span>
-          <span id="demo-badge" class="demo-badge" hidden>Preview Sample Data</span>
+      <div class="brand-group">
+        <div class="brand-title-row">
+          <h1 class="app-title">MK Noise Level Monitor</h1>
+          <span id="demo-badge" class="demo-badge" hidden>Vorschau-Beispieldaten</span>
         </div>
-        <h1 class="app-title">MK Noise Level Monitor</h1>
-        <p class="app-subtitle">Building-Transmitted Sound &amp; 200–1,000 Hz Voice-Band Reference (<span id="tz-label">Europe/Berlin</span>)</p>
+        <p id="app-subtitle" class="app-subtitle">Orientierungshilfe für Kursraum &amp; Mischpult</p>
       </div>
 
-      <div class="controls-block">
-        <div class="status-cluster">
-          <div id="status-pill" class="status-pill tone-idle" role="status" aria-live="polite">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="status-primary" class="status-primary">Connecting…</span>
-            <span id="status-detail" class="status-detail"></span>
-          </div>
-          <div id="sync-meta" class="sync-meta">Waiting for first reading</div>
+      <div class="header-controls">
+        <div id="sync-pill" class="sync-pill" role="status" aria-live="polite">
+          <span id="sync-dot" class="sync-dot" aria-hidden="true"></span>
+          <span id="sync-text">Verbindungsaufbau…</span>
         </div>
 
-        <div class="range-tabs" role="tablist" aria-label="Measurement time range">
-          <button type="button" role="tab" class="range-tab is-active" data-range="live" aria-selected="true">
-            <span class="tab-main">Live</span>
-            <span class="tab-sub">Last 2h · 2s</span>
-          </button>
-          <button type="button" role="tab" class="range-tab" data-range="today" aria-selected="false">
-            <span class="tab-main">Today</span>
-            <span class="tab-sub">24h · 1m</span>
-          </button>
-          <button type="button" role="tab" class="range-tab" data-range="7d" aria-selected="false">
-            <span class="tab-main">7 Days</span>
-            <span class="tab-sub">1m trend</span>
-          </button>
-          <button type="button" role="tab" class="range-tab" data-range="14d" aria-selected="false">
-            <span class="tab-main">14 Days</span>
-            <span class="tab-sub">1m trend</span>
-          </button>
+        <div class="lang-switch" role="group" aria-label="Sprache / Language">
+          <button type="button" class="lang-btn is-active" data-lang="de" aria-pressed="true">DE</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
         </div>
       </div>
     </header>
 
     <main class="dashboard-main">
-      <section class="readout-grid" aria-label="Acoustic summary readouts">
-        <article class="metric-card">
-          <div class="card-head">
-            <span class="card-title">Broadband Level (L<sub>Aeq</sub>)</span>
-            <span id="card-broadband-stamp" class="card-stamp">—</span>
-          </div>
-          <div class="card-primary-row">
-            <span id="card-laeq-val" class="metric-value">—</span>
-            <span class="metric-unit">dB(A)</span>
-            <span id="card-ta-badge" class="guidance-pill tone-neutral">TA Lärm ref</span>
-          </div>
-          <dl class="card-kv-list">
-            <div class="card-kv">
-              <dt id="card-ta-period">TA Lärm Nr. 6.2 limit</dt>
-              <dd id="card-ta-limit">35.0 dB(A)</dd>
+      <section id="hero-card" class="hero-card state-idle" aria-live="polite">
+        <div class="hero-top">
+          <div class="hero-status-icon" id="hero-icon" aria-hidden="true"></div>
+          <div class="hero-copy">
+            <div class="hero-eyebrow-row">
+              <span id="hero-badge" class="hero-state-badge">Ruhemodus</span>
+              <span id="hero-session-context" class="hero-session-context" hidden></span>
             </div>
-            <div class="card-kv">
-              <dt>Fast Peak L<sub>AFmax</sub> (max ref)</dt>
-              <dd id="card-lafmax-val">—</dd>
+            <h2 id="hero-headline" class="hero-headline">Ruhemodus — Aktuell kein gemessenes Kursfenster</h2>
+            <p id="hero-body" class="hero-body">Es wird nur rund um geplante Kurszeiten gemessen.</p>
+            <div id="hero-tip-box" class="hero-tip-box" hidden>
+              <strong id="hero-tip-label" class="hero-tip-label">Tipp am Mischpult:</strong>
+              <span id="hero-tip-text" class="hero-tip-text"></span>
             </div>
-          </dl>
-        </article>
+          </div>
+        </div>
 
-        <article class="metric-card">
-          <div class="card-head">
-            <span class="card-title">Voice Band (200–1,000 Hz)</span>
-            <span id="card-voice-pill" class="guidance-pill tone-neutral">Awaiting baseline</span>
+        <div id="mixer-box" class="mixer-box">
+          <div class="mixer-header">
+            <span id="mixer-title" class="mixer-title">Übertragung nach oben</span>
+            <span id="mixer-window-note" class="mixer-window-note">16-Sek.-Glättung</span>
           </div>
-          <div class="card-primary-row">
-            <span id="card-voice-delta" class="metric-value">—</span>
-            <span class="metric-unit">dB vs. pause</span>
-          </div>
-          <dl class="card-kv-list">
-            <div class="card-kv">
-              <dt>200–1,000 Hz L<sub>eq</sub></dt>
-              <dd id="card-voice-abs">—</dd>
-            </div>
-            <div class="card-kv">
-              <dt>Guidance bands</dt>
-              <dd>&lt; +6 target · +6–10 noticeable · ≥ +10 adjust</dd>
-            </div>
-          </dl>
-        </article>
 
-        <article class="metric-card">
-          <div class="card-head">
-            <span class="card-title">Quiet Pause Baseline (L<sub>90</sub>)</span>
-            <span id="card-baseline-window" class="card-stamp">Inter-session pauses</span>
-          </div>
-          <div class="card-primary-row">
-            <span id="card-l90-broadband" class="metric-value">—</span>
-            <span class="metric-unit">dB(A) floor</span>
-          </div>
-          <dl class="card-kv-list">
-            <div class="card-kv">
-              <dt>200–1,000 Hz quiet L<sub>90</sub></dt>
-              <dd id="card-l90-speech">—</dd>
+          <div class="gauge-wrap">
+            <div class="gauge-labels" aria-hidden="true">
+              <span id="gauge-lbl-green" class="gauge-zone-lbl zone-green-lbl">Ruhig (Ziel)</span>
+              <span id="gauge-lbl-amber" class="gauge-zone-lbl zone-amber-lbl">Spürbar</span>
+              <span id="gauge-lbl-red" class="gauge-zone-lbl zone-red-lbl">Zu laut</span>
             </div>
-            <div class="card-kv">
-              <dt>Sensor self-noise note</dt>
-              <dd id="card-floor-note">Capsule floor ~29.5 dB(A)</dd>
+            <div id="gauge-track" class="gauge-track" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8" aria-labelledby="mixer-title">
+              <div class="gauge-seg gauge-seg-green"></div>
+              <div class="gauge-seg gauge-seg-amber"></div>
+              <div class="gauge-seg gauge-seg-red"></div>
+              <div id="gauge-pin" class="gauge-pin" style="left: 8%;">
+                <span class="gauge-pin-core"></span>
+              </div>
             </div>
-          </dl>
-        </article>
+          </div>
 
-        <article class="metric-card">
-          <div class="card-head">
-            <span class="card-title" id="card-session-heading">Current / Latest Session</span>
-            <span id="card-session-pill" class="guidance-pill tone-neutral">No session yet</span>
-          </div>
-          <div class="card-primary-row session-primary-row">
-            <span id="card-session-cat" class="session-name">No measured session yet</span>
-          </div>
-          <dl class="card-kv-list">
-            <div class="card-kv">
-              <dt>Window (Berlin)</dt>
-              <dd id="card-session-time">—</dd>
+          <div class="diag-chips">
+            <div id="chip-voice" class="diag-chip tone-neutral">
+              <span class="diag-chip-dot" aria-hidden="true"></span>
+              <span id="chip-voice-label" class="diag-chip-label">Stimme / Headset:</span>
+              <strong id="chip-voice-val" class="diag-chip-val">Pausiert</strong>
             </div>
-            <div class="card-kv">
-              <dt>Session avg L<sub>Aeq</sub> · Voice Δ</dt>
-              <dd id="card-session-metrics">—</dd>
+            <div id="chip-music" class="diag-chip tone-neutral">
+              <span class="diag-chip-dot" aria-hidden="true"></span>
+              <span id="chip-music-label" class="diag-chip-label">Musik &amp; Gesamtpegel:</span>
+              <strong id="chip-music-val" class="diag-chip-val">Pausiert</strong>
             </div>
-          </dl>
-        </article>
+          </div>
+        </div>
       </section>
 
-      <section class="charts-stack" aria-label="Synchronized acoustic time-series charts">
-        <article class="panel chart-panel">
-          <div class="chart-header">
-            <div>
-              <h2 class="panel-title">Broadband Indoor Level dB(A) vs. TA Lärm Nr. 6.2</h2>
-              <p class="panel-subtitle">Energy-equivalent L<sub>Aeq</sub>, 125 ms Fast peak L<sub>AFmax</sub>, stepped Day 35 / Night 25 dB(A) indoor limit, and shaded session blocks</p>
-            </div>
-            <div class="chart-actions">
-              <button type="button" id="reset-zoom-btn" class="ghost-btn" hidden>Reset Zoom</button>
+      <section class="panel report-panel" aria-labelledby="report-heading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <div class="title-with-badge">
+              <h2 id="report-heading" class="section-title">Kurs-Rückblick: Was klappt gut, wo nachjustieren?</h2>
+              <span id="report-win-badge" class="win-badge tone-neutral">Noch keine Kurse</span>
             </div>
           </div>
 
-          <div class="chart-legend-bar" id="legend-broadband">
-            <span class="legend-cursor-time" id="cursor-broadband-time">Hover or drag across chart to inspect</span>
-            <div class="legend-items">
-              <span class="legend-item"><i class="swatch swatch-laeq"></i>L<sub>Aeq</sub> <strong id="val-broadband-laeq">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-lafmax"></i>L<sub>AFmax</sub> <strong id="val-broadband-lafmax">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-ta"></i>TA Lärm <strong id="val-broadband-ta">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-l90"></i>Pause L<sub>90</sub> <strong id="val-broadband-l90">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-slot"></i>Active Session Window</span>
-            </div>
+          <div class="pill-tabs" role="tablist" aria-label="Zeitraum Kurs-Rückblick">
+            <button type="button" role="tab" class="pill-tab report-range-btn is-active" data-days="1" aria-selected="true" id="report-tab-1d">Heute</button>
+            <button type="button" role="tab" class="pill-tab report-range-btn" data-days="7" aria-selected="false" id="report-tab-7d">Letzte 7 Tage</button>
+            <button type="button" role="tab" class="pill-tab report-range-btn" data-days="14" aria-selected="false" id="report-tab-14d">14 Tage</button>
           </div>
+        </div>
 
-          <div class="chart-stage" id="chart-broadband-stage">
-            <div id="chart-broadband" class="uplot-mount"></div>
-            <div id="empty-broadband" class="chart-empty-overlay" hidden>
-              <p id="empty-broadband-msg" class="empty-title">Waiting for scheduled measurement window</p>
-              <p id="empty-broadband-sub" class="empty-sub">Readings appear automatically during scheduled session windows and ±15 min baseline buffers.</p>
-              <button type="button" id="empty-switch-today" class="ghost-btn" hidden>View Today (24h · 1m)</button>
-            </div>
-          </div>
-        </article>
+        <div id="session-cards-list" class="session-cards-list"></div>
 
-        <article class="panel chart-panel">
-          <div class="chart-header">
-            <div>
-              <h2 class="panel-title">Floor-Transmitted Voice Band (200–1,000 Hz) &amp; Delta vs. Quiet Pause</h2>
-              <p class="panel-subtitle">Band-limited 200–1,000 Hz energy relative to room quiet pause baseline L<sub>90</sub> (+6 dB noticeable, +10 dB mic/voice adjustment threshold)</p>
-            </div>
-          </div>
-
-          <div class="chart-legend-bar" id="legend-voice">
-            <span class="legend-cursor-time" id="cursor-voice-time">Synchronized cursor</span>
-            <div class="legend-items">
-              <span class="legend-item"><i class="swatch swatch-voice"></i>200–1,000 Hz <strong id="val-voice-leq">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-delta"></i>Delta <strong id="val-voice-delta">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-l90"></i>Pause L<sub>90</sub> <strong id="val-voice-l90">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-plus6"></i>+6 dB Noticeable <strong id="val-voice-p6">—</strong></span>
-              <span class="legend-item"><i class="swatch swatch-plus10"></i>+10 dB Adjust <strong id="val-voice-p10">—</strong></span>
-            </div>
-          </div>
-
-          <div class="chart-stage" id="chart-voice-stage">
-            <div id="chart-voice" class="uplot-mount"></div>
-            <div id="empty-voice" class="chart-empty-overlay" hidden>
-              <p class="empty-title">No 200–1,000 Hz voice-band samples in this range yet</p>
-              <p class="empty-sub">Synchronized with broadband time range above.</p>
-            </div>
-          </div>
-        </article>
+        <div class="upcoming-strip">
+          <span id="upcoming-heading" class="upcoming-strip-label">Nächste Messfenster:</span>
+          <div id="upcoming-chips" class="upcoming-chips"></div>
+        </div>
       </section>
 
-      <section class="sessions-layout" aria-label="Session scorecard and upcoming measurement windows">
-        <article class="panel scorecard-panel">
-          <div class="panel-head-split">
-            <div>
-              <h2 class="panel-title">Measured Session Scorecard</h2>
-              <p class="panel-subtitle">Logarithmic energy-averaged levels per scheduled session compared against quiet inter-session pauses</p>
-            </div>
-            <span id="scorecard-count" class="meta-chip">0 sessions</span>
+      <section class="panel timeline-panel" aria-labelledby="timeline-heading">
+        <div class="section-header">
+          <div class="section-title-group">
+            <h2 id="timeline-heading" class="section-title">Zeitverlauf: Wie stark trägt Schall nach oben?</h2>
+            <p id="timeline-subtitle" class="section-subtitle">Anstieg über den stillen Raum-Ruhepegel (0 dB = Ruhe · ab +6 dB spürbar · ab +10 dB deutlich hörbar)</p>
           </div>
 
-          <div class="table-scroll">
-            <table class="scorecard-table">
-              <thead>
-                <tr>
-                  <th scope="col">Date</th>
-                  <th scope="col">Time (Berlin)</th>
-                  <th scope="col">Session Category</th>
-                  <th scope="col" class="num-col">Measured</th>
-                  <th scope="col" class="num-col">Energy Avg L<sub>Aeq</sub></th>
-                  <th scope="col" class="num-col">Peak L<sub>AFmax</sub></th>
-                  <th scope="col" class="num-col">200–1,000 Hz Δ</th>
-                  <th scope="col">Guidance Status</th>
-                </tr>
-              </thead>
-              <tbody id="scorecard-tbody">
-                <tr>
-                  <td colspan="8" class="table-empty-cell">No measured sessions recorded in this range yet.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </article>
-
-        <aside class="panel upcoming-panel">
-          <div class="panel-head-split">
-            <div>
-              <h2 class="panel-title">Monitored Windows</h2>
-              <p class="panel-subtitle">Active and upcoming scheduled sessions (±15 min quiet baseline buffer)</p>
+          <div class="timeline-controls">
+            <button type="button" id="reset-zoom-btn" class="ghost-btn" hidden>Zoom zurücksetzen</button>
+            <div class="pill-tabs" role="tablist" aria-label="Zeitbereich Diagramm">
+              <button type="button" role="tab" class="pill-tab range-tab is-active" data-range="live" aria-selected="true" id="tab-live">Live (2 Std.)</button>
+              <button type="button" role="tab" class="pill-tab range-tab" data-range="today" aria-selected="false" id="tab-today">Heute</button>
+              <button type="button" role="tab" class="pill-tab range-tab" data-range="7d" aria-selected="false" id="tab-7d">7 Tage</button>
+              <button type="button" role="tab" class="pill-tab range-tab" data-range="14d" aria-selected="false" id="tab-14d">14 Tage</button>
             </div>
           </div>
-          <ul id="upcoming-list" class="upcoming-list">
-            <li class="upcoming-empty">No upcoming windows synced yet.</li>
-          </ul>
-        </aside>
+        </div>
+
+        <div class="timeline-readout-bar">
+          <div id="main-cursor-readout" class="main-cursor-readout">Bewege Maus oder Finger über den Verlauf für Details</div>
+          <div class="timeline-legend">
+            <span class="legend-chip"><i class="swatch swatch-penetration"></i><span id="leg-main-line">Übertragung (+dB)</span></span>
+            <span class="legend-chip"><i class="swatch swatch-plus6"></i><span id="leg-main-p6">Spürbar (+6 dB)</span></span>
+            <span class="legend-chip"><i class="swatch swatch-plus10"></i><span id="leg-main-p10">Deutlich hörbar (+10 dB)</span></span>
+            <span class="legend-chip"><i class="swatch swatch-slot"></i><span id="leg-main-slot">Kursfenster</span></span>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="chart-main-stage">
+          <div id="chart-main" class="uplot-mount"></div>
+          <div id="empty-main" class="chart-empty-overlay" hidden>
+            <p id="empty-main-msg" class="empty-title">Aktuell kein aktives Messfenster</p>
+            <p id="empty-main-sub" class="empty-sub">Messwerte erscheinen automatisch rund um geplante Kurszeiten.</p>
+            <button type="button" id="empty-switch-today" class="ghost-btn" hidden>Auf „Heute“ wechseln</button>
+          </div>
+        </div>
       </section>
 
-      <section class="guidance-grid" aria-label="Acoustic guidance and legal privacy notice">
-        <article class="panel guidance-panel">
-          <h2 class="panel-title">Why 200 to 1,000 Hz Matters for Sound &amp; Mic Adjustment</h2>
-          <p class="prose-p">
-            Building floor and ceiling slabs act as a steep acoustic low-pass filter. Structural mass attenuates high frequencies above <strong>1.6 kHz by 16 to 18 dB</strong>, isolating treble shimmer and hi-hat detail. By contrast, <strong>200 to 1,000 Hz</strong> carries instructor voice fundamentals, chest projection, and amplified headset microphone energy, which couple into the ceiling structure and regularly rise <strong>+10 to +16 dB</strong> above quiet room pauses even when broadband dB(A) stays near <strong>35 dB(A)</strong>.
-          </p>
-          <ul class="guidance-list">
-            <li><strong>Headset &amp; vocal mic gain:</strong> Reducing wireless headset gain by 3 to 5 dB directly lowers upstairs speech transmission without reducing music feel in the room.</li>
-            <li><strong>Voice-band EQ contour:</strong> Applying a gentle <strong>-4 to -6 dB cut across 250 to 1,000 Hz</strong> plus a 100 Hz high-pass filter on vocal channels keeps cues crisp locally while cutting slab-coupled voice resonance.</li>
-            <li><strong>Interpreting the delta:</strong> <em>Within target (&lt; +6 dB)</em> blends near quiet ambient background; <em>Noticeable (+6 to +10 dB)</em> means speech cadence stands out above room floor; <em>Reduce mic / voice projection (≥ +10 dB)</em> indicates distinct voice transmission upstairs.</li>
-          </ul>
-        </article>
+      <section class="panel tips-panel" aria-labelledby="tips-heading">
+        <h2 id="tips-heading" class="section-title">Warum trägt die Stimme stärker als die Musik?</h2>
+        <div class="tips-grid">
+          <article class="tip-card">
+            <div class="tip-num" aria-hidden="true">1</div>
+            <h3 id="tip-1-title" class="tip-title">Hochton &amp; Musik-Details werden gebremst</h3>
+            <p id="tip-1-body" class="tip-body">Die Decke dämpft hohe Töne über 1.600 Hz bereits um ca. 16–18 dB.</p>
+          </article>
 
-        <article class="panel disclaimer-panel">
-          <h2 class="panel-title">TA Lärm Nr. 6.2 Reference &amp; Privacy / Calibration Notice</h2>
-          <p class="prose-p">
-            <strong>TA Lärm Nr. 6.2 (building-transmitted indoor sound):</strong> For structure-borne and airborne sound transmitted inside buildings into residential spaces, TA Lärm Nr. 6.2 specifies indoor rating limits (<em>Beurteilungspegel L<sub>r</sub></em>) of <strong>35 dB(A) during daytime (06:00–22:00)</strong> and <strong>25 dB(A) at night (22:00–06:00)</strong>, with individual short-term peaks (<em>L<sub>AFmax</sub></em>) capped at <strong>45 dB(A) day / 35 dB(A) night</strong>. Under TA Lärm Anhang A.2.5.2 and A.3.3.5, discernible speech or rhythmic cadence (<em>Informationshaltigkeit</em>) carries a +3 to +6 dB assessment surcharge toward L<sub>r</sub>, making voice-band control relevant even below 35 dB(A) raw L<sub>Aeq</sub>.
-          </p>
-          <p class="prose-p">
-            <strong>Uncalibrated trend instrument disclaimer:</strong> Readings come from a fixed-gain digital USB condenser capsule (~29.5 dB(A) self-noise floor) processed with IEC 61672-1 digital A-weighting and 125 ms Fast time constants. Values represent indicative acoustic trends relative to the room's quiet pause baseline (L<sub>90</sub>) and are not certified Class 1 or Class 2 DIN EN 61672-1 legal measurements.
-          </p>
-          <p class="prose-p legal-highlight">
-            <strong>Strict § 201 StGB &amp; GDPR / DSGVO compliance:</strong> Zero audio, speech, waveforms, or narrowband voice spectra are ever recorded, written to storage, or transmitted. Volatile 2-second PCM buffers are converted in memory into three scalar decibel numbers and immediately zeroed. This page loads 100% self-hosted assets with zero cookies or third-party requests.
-          </p>
-        </article>
+          <article class="tip-card">
+            <div class="tip-num" aria-hidden="true">2</div>
+            <h3 id="tip-2-title" class="tip-title">Stimm-Frequenzen gehen durch den Beton</h3>
+            <p id="tip-2-body" class="tip-body">Genau der Stimm-Bereich (200–1.000 Hz) überträgt sich über die Deckenstruktur fast ungefiltert.</p>
+          </article>
+
+          <article class="tip-card">
+            <div class="tip-num" aria-hidden="true">3</div>
+            <h3 id="tip-3-title" class="tip-title">Kleiner Dreh am Headset reicht</h3>
+            <p id="tip-3-body" class="tip-body">Headset-Gain leicht senken oder Stimm-Mitten (250–1.000 Hz) am Mischpult etwas rausnehmen — die Kurs-Energie bleibt erhalten.</p>
+          </article>
+        </div>
       </section>
+
+      <details id="tech-drawer" class="tech-drawer">
+        <summary class="tech-drawer-summary">
+          <span id="tech-drawer-title">Technische Messdaten, dB(A)-Kurven &amp; TA Lärm Nr. 6.2 einblenden</span>
+          <span class="tech-drawer-chevron" aria-hidden="true"></span>
+        </summary>
+
+        <div class="tech-drawer-body">
+          <div class="tech-cards-grid">
+            <article class="metric-card">
+              <div class="card-head">
+                <span id="tech-card1-title" class="card-title">Broadband LAeq dB(A)</span>
+                <span id="card-broadband-stamp" class="card-stamp">—</span>
+              </div>
+              <div class="card-primary-row">
+                <span id="card-laeq-val" class="metric-value">—</span>
+                <span class="metric-unit">dB(A)</span>
+                <span id="card-ta-badge" class="guidance-pill tone-neutral">TA Lärm</span>
+              </div>
+              <dl class="card-kv-list">
+                <div class="card-kv">
+                  <dt id="card-ta-period">TA Lärm Nr. 6.2</dt>
+                  <dd id="card-ta-limit">35.0 dB(A)</dd>
+                </div>
+                <div class="card-kv">
+                  <dt id="tech-card1-sub">Differenz zum Richtwert</dt>
+                  <dd id="card-ta-margin">—</dd>
+                </div>
+              </dl>
+            </article>
+
+            <article class="metric-card">
+              <div class="card-head">
+                <span id="tech-card2-title" class="card-title">Fast Peak LAFmax</span>
+                <span id="tech-card2-stamp" class="card-stamp">125 ms Fast</span>
+              </div>
+              <div class="card-primary-row">
+                <span id="card-lafmax-val" class="metric-value">—</span>
+                <span class="metric-unit">dB(A)</span>
+              </div>
+              <dl class="card-kv-list">
+                <div class="card-kv">
+                  <dt id="tech-card2-ceil-lbl">TA Lärm Spitzen-Richtwert</dt>
+                  <dd id="card-lafmax-ceil">45.0 dB(A)</dd>
+                </div>
+                <div class="card-kv">
+                  <dt id="tech-card2-status-lbl">Spitzen-Reserve</dt>
+                  <dd id="card-lafmax-headroom">—</dd>
+                </div>
+              </dl>
+            </article>
+
+            <article class="metric-card">
+              <div class="card-head">
+                <span id="tech-card3-title" class="card-title">200–1,000 Hz Leq &amp; Delta</span>
+                <span id="card-voice-pill" class="guidance-pill tone-neutral">—</span>
+              </div>
+              <div class="card-primary-row">
+                <span id="card-voice-delta" class="metric-value">—</span>
+                <span id="tech-card3-unit" class="metric-unit">dB ggü. Ruhe</span>
+              </div>
+              <dl class="card-kv-list">
+                <div class="card-kv">
+                  <dt>200–1.000 Hz L<sub>eq</sub></dt>
+                  <dd id="card-voice-abs">—</dd>
+                </div>
+                <div class="card-kv">
+                  <dt id="tech-card3-bands-lbl">Schwellen</dt>
+                  <dd>&lt; +6 · +6–10 · ≥ +10 dB</dd>
+                </div>
+              </dl>
+            </article>
+
+            <article class="metric-card">
+              <div class="card-head">
+                <span id="tech-card4-title" class="card-title">Quiet Pause Baseline L90</span>
+                <span id="card-baseline-window" class="card-stamp">—</span>
+              </div>
+              <div class="card-primary-row">
+                <span id="card-l90-broadband" class="metric-value">—</span>
+                <span class="metric-unit">dB(A) L<sub>90</sub></span>
+              </div>
+              <dl class="card-kv-list">
+                <div class="card-kv">
+                  <dt>200–1.000 Hz L<sub>90</sub></dt>
+                  <dd id="card-l90-speech">—</dd>
+                </div>
+                <div class="card-kv">
+                  <dt id="tech-card4-floor-lbl">Eigenrauschen Kapsel</dt>
+                  <dd id="card-floor-note">~29.5 dB(A)</dd>
+                </div>
+              </dl>
+            </article>
+          </div>
+
+          <div class="tech-charts-stack">
+            <article class="tech-chart-box">
+              <div class="tech-chart-head">
+                <div>
+                  <h3 id="tech-chartA-title" class="tech-chart-title">Breitband-Innenpegel dB(A) vs. TA Lärm Nr. 6.2 (35 / 25 dB(A))</h3>
+                  <p id="tech-chartA-sub" class="tech-chart-sub">Energieäquivalenter LAeq, 125-ms-Spitzenpegel LAFmax, gestufter Tag/Nacht-Richtwert und Kursfenster</p>
+                </div>
+              </div>
+
+              <div class="chart-legend-bar">
+                <span class="legend-cursor-time" id="cursor-broadband-time">—</span>
+                <div class="legend-items">
+                  <span class="legend-item"><i class="swatch swatch-laeq"></i>L<sub>Aeq</sub> <strong id="val-broadband-laeq">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-lafmax"></i>L<sub>AFmax</sub> <strong id="val-broadband-lafmax">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-ta"></i>TA Lärm <strong id="val-broadband-ta">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-l90"></i>L<sub>90</sub> <strong id="val-broadband-l90">—</strong></span>
+                </div>
+              </div>
+
+              <div class="chart-stage tech-chart-stage" id="chart-broadband-stage">
+                <div id="chart-broadband" class="uplot-mount"></div>
+              </div>
+            </article>
+
+            <article class="tech-chart-box">
+              <div class="tech-chart-head">
+                <div>
+                  <h3 id="tech-chartB-title" class="tech-chart-title">Stimm-Frequenzband (200–1.000 Hz) Leq &amp; Ruhepegel-Abstand</h3>
+                  <p id="tech-chartB-sub" class="tech-chart-sub">Bandbegrenzter 200–1.000-Hz-Pegel relativ zur L90-Ruhebasis (+6 dB spürbar, +10 dB deutlich hörbar)</p>
+                </div>
+              </div>
+
+              <div class="chart-legend-bar">
+                <span class="legend-cursor-time" id="cursor-voice-time">—</span>
+                <div class="legend-items">
+                  <span class="legend-item"><i class="swatch swatch-voice"></i>200–1.000 Hz <strong id="val-voice-leq">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-delta"></i>Delta <strong id="val-voice-delta">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-l90"></i>L<sub>90</sub> <strong id="val-voice-l90">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-plus6"></i>+6 dB <strong id="val-voice-p6">—</strong></span>
+                  <span class="legend-item"><i class="swatch swatch-plus10"></i>+10 dB <strong id="val-voice-p10">—</strong></span>
+                </div>
+              </div>
+
+              <div class="chart-stage tech-chart-stage" id="chart-voice-stage">
+                <div id="chart-voice" class="uplot-mount"></div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </details>
+
+      <footer class="legal-footer" aria-label="Rechtliche Hinweise und Datenschutz">
+        <p id="legal-line-1" class="legal-line">
+          Orientierender Trend-Hinweis: Die Messwerte stammen von einem gegen ein Referenzmessgerät abgeglichenen USB-Kondensatormikrofon und dienen der internen Orientierung relativ zum Raum-Ruhepegel sowie zur TA Lärm Nr. 6.2 (35 dB(A) tags / 25 dB(A) nachts) — keine geeichte Messung der Klasse 1/2 nach DIN EN 61672.
+        </p>
+        <p id="legal-line-2" class="legal-line legal-privacy">
+          § 201 StGB &amp; Datenschutz (DSGVO): Alle Pegelwerte werden ausschließlich flüchtig im Arbeitsspeicher als reine Dezibel-Zahlen berechnet; es werden zu keinem Zeitpunkt Audio-, Sprach- oder Tonaufnahmen gespeichert oder übertragen, und kurze lokale Raumgeräusche werden automatisch herausgefiltert.
+        </p>
+      </footer>
     </main>
   </div>
 
   <script src="./vendor/uPlot.iife.min.js"></script>
   <script src="./config.js"></script>
+  <script src="./i18n.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

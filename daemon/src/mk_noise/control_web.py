@@ -52,12 +52,12 @@ OPERATOR_HTML = """<!doctype html>
       font-size: 0.85rem;
       background: var(--border);
     }
-    .badge.CAPTURING { background: rgba(34, 197, 94, 0.2); color: var(--green); border: 1px solid var(--green); }
-    .badge.PAUSED_CALL, .badge.STOPPED_MANUAL { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid var(--amber); }
+    .badge.CAPTURING, .badge.signal-clean { background: rgba(34, 197, 94, 0.2); color: var(--green); border: 1px solid var(--green); }
+    .badge.PAUSED_CALL, .badge.STOPPED_MANUAL, .badge.signal-transient { background: rgba(245, 158, 11, 0.2); color: var(--amber); border: 1px solid var(--amber); }
     .badge.RECOVERING_USB { background: rgba(239, 68, 68, 0.2); color: var(--red); border: 1px solid var(--red); }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
       gap: 14px;
       margin-bottom: 18px;
     }
@@ -86,21 +86,34 @@ OPERATOR_HTML = """<!doctype html>
       gap: 10px;
       align-items: center;
     }
-    button, select {
+    button, select, input[type="number"] {
       background: #0b1220;
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 9px 14px;
       font-size: 0.9rem;
-      cursor: pointer;
     }
+    button, select { cursor: pointer; }
+    input[type="number"] { width: 255px; max-width: 100%; font-variant-numeric: tabular-nums; }
+    input[type="number"]:focus { outline: none; border-color: var(--accent); }
     button:hover { border-color: var(--accent); }
     button.active {
       background: rgba(56, 189, 248, 0.18);
       border-color: var(--accent);
       color: var(--accent);
       font-weight: 600;
+    }
+    .cal-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      margin-bottom: 12px;
+      font-size: 0.92rem;
+    }
+    .cal-summary strong {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
     }
     table {
       width: 100%;
@@ -138,6 +151,7 @@ OPERATOR_HTML = """<!doctype html>
     <div class="card">
       <h2>Fast Peak LAFmax (125 ms)</h2>
       <div class="metric" id="m-lafmax">--.- dB(A)</div>
+      <div class="sub" id="m-crest">Crest (LAFmax - LAeq): --.- dB</div>
       <div class="sub" id="m-ts">Waiting for active capture</div>
     </div>
     <div class="card">
@@ -145,6 +159,41 @@ OPERATOR_HTML = """<!doctype html>
       <div class="metric" id="m-speech">--.- dB</div>
       <div class="sub" id="m-upload">Queue: 0 pending</div>
     </div>
+    <div class="card">
+      <h2>High Band (1.6–8 kHz)</h2>
+      <div class="metric" id="m-high">--.- dB</div>
+      <div style="margin-top: 8px;">
+        <span class="badge" id="signal-badge">Waiting for Signal</span>
+      </div>
+      <div class="sub" id="m-filtered-today">Filtered today: 0 local transient frames</div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-bottom: 18px;">
+    <h2>Quick Calibration</h2>
+    <div class="cal-summary">
+      <div>Calibration Offset: <strong id="cal-offset-val">+0.00 dB</strong></div>
+      <div>10s Steady LAeq: <strong id="cal-steady-val">--.- dB(A)</strong></div>
+    </div>
+    <div class="controls" style="margin-bottom: 10px;">
+      <input
+        type="number"
+        step="0.1"
+        id="input-ref-dba"
+        placeholder="Phone reference dB(A) (e.g. 30.3 or 35.5)"
+      >
+      <button id="btn-match-phone" onclick="calibrateReference()">Match Phone Reading</button>
+    </div>
+    <div class="controls">
+      <input
+        type="number"
+        step="0.1"
+        id="input-offset-db"
+        placeholder="Manual Offset (dB)"
+      >
+      <button id="btn-set-offset" onclick="calibrateOffset()">Set Offset</button>
+    </div>
+    <div class="sub" id="cal-feedback">Compare against OpeNoise or NoiseCapture beside the Yeti X capsule during a steady pause or class.</div>
   </section>
 
   <section class="card" style="margin-bottom: 18px;">
@@ -203,11 +252,38 @@ OPERATOR_HTML = """<!doctype html>
           document.getElementById('m-laeq').textContent = st.latest_frame.laeq.toFixed(1) + ' dB(A)';
           document.getElementById('m-lafmax').textContent = st.latest_frame.lafmax.toFixed(1) + ' dB(A)';
           document.getElementById('m-speech').textContent = st.latest_frame.leq_speech.toFixed(1) + ' dB';
+          const highVal = typeof st.latest_frame.leq_high === 'number' ? st.latest_frame.leq_high : 0.0;
+          const crestVal = typeof st.latest_frame.crest_db === 'number'
+            ? st.latest_frame.crest_db
+            : (st.latest_frame.lafmax - st.latest_frame.laeq);
+          document.getElementById('m-high').textContent = highVal.toFixed(1) + ' dB';
+          document.getElementById('m-crest').textContent =
+            `Crest (LAFmax - LAeq): ${crestVal >= 0 ? '+' : ''}${crestVal.toFixed(1)} dB`;
           document.getElementById('m-ts').textContent = 'Frame @ ' + new Date(st.latest_frame.ts * 1000).toLocaleTimeString();
+
+          const sigBadge = document.getElementById('signal-badge');
+          if (st.latest_frame.is_local_transient) {
+            sigBadge.textContent = 'Local Room Sound Filtered';
+            sigBadge.className = 'badge signal-transient';
+          } else {
+            sigBadge.textContent = 'Floor Signal (Clean)';
+            sigBadge.className = 'badge signal-clean';
+          }
         }
+        const filteredToday = typeof st.transients_filtered_today === 'number' ? st.transients_filtered_today : 0;
+        document.getElementById('m-filtered-today').textContent =
+          `Filtered today: ${filteredToday} local transient frames`;
+
+        const offSign = st.calibration_offset_db >= 0 ? '+' : '';
+        document.getElementById('cal-offset-val').textContent =
+          `${offSign}${st.calibration_offset_db.toFixed(2)} dB`;
+        document.getElementById('cal-steady-val').textContent =
+          typeof st.recent_10s_clean_laeq === 'number'
+            ? `${st.recent_10s_clean_laeq.toFixed(2)} dB(A)`
+            : 'Waiting for clean frame…';
         document.getElementById('m-cal').textContent = st.calibrated
-          ? `Calibrated (offset ${st.calibration_offset_db >= 0 ? '+' : ''}${st.calibration_offset_db.toFixed(1)} dB, floor ${st.hardware_floor_dba.toFixed(1)} dB)`
-          : `Uncalibrated (offset ${st.calibration_offset_db.toFixed(1)} dB)`;
+          ? `Calibrated (offset ${offSign}${st.calibration_offset_db.toFixed(2)} dB, floor ${st.hardware_floor_dba.toFixed(1)} dB)`
+          : `Uncalibrated (offset ${offSign}${st.calibration_offset_db.toFixed(2)} dB)`;
 
         const q = st.pending_uploads;
         document.getElementById('m-upload').textContent =
@@ -262,6 +338,49 @@ OPERATOR_HTML = """<!doctype html>
       document.getElementById('btn-sync').textContent = 'Syncing…';
       await fetch('/local/sync-schedule', {method: 'POST'});
       await refresh();
+    }
+    async function submitCalibration(payload) {
+      const fb = document.getElementById('cal-feedback');
+      try {
+        const res = await fetch('/local/calibrate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json();
+        if (!res.ok || !body.ok) {
+          fb.textContent = 'Calibration error: ' + (body.error || res.statusText);
+          fb.style.color = 'var(--amber)';
+          return;
+        }
+        const off = body.status.calibration_offset_db;
+        fb.textContent = `Saved calibration offset ${off >= 0 ? '+' : ''}${off.toFixed(2)} dB (calibrated = true).`;
+        fb.style.color = 'var(--green)';
+        await refresh();
+      } catch (err) {
+        fb.textContent = 'Calibration request failed: ' + err;
+        fb.style.color = 'var(--red)';
+      }
+    }
+    async function calibrateReference() {
+      const val = parseFloat(document.getElementById('input-ref-dba').value);
+      if (Number.isNaN(val)) {
+        const fb = document.getElementById('cal-feedback');
+        fb.textContent = 'Enter a numeric phone reference dB(A) value first.';
+        fb.style.color = 'var(--amber)';
+        return;
+      }
+      await submitCalibration({reference_dba: val});
+    }
+    async function calibrateOffset() {
+      const val = parseFloat(document.getElementById('input-offset-db').value);
+      if (Number.isNaN(val)) {
+        const fb = document.getElementById('cal-feedback');
+        fb.textContent = 'Enter a numeric manual offset (dB) first.';
+        fb.style.color = 'var(--amber)';
+        return;
+      }
+      await submitCalibration({offset_db: val});
     }
     refresh();
     setInterval(refresh, 2000);
@@ -338,12 +457,40 @@ def create_control_app(daemon: NoiseMonitorDaemon) -> web.Application:
         status = await daemon.reload_config()
         return web.json_response({"ok": True, "status": status})
 
+    async def handle_calibrate(request: web.Request) -> web.Response:
+        body = await _parse_json_object(request)
+        raw_ref = body.get("reference_dba")
+        raw_off = body.get("offset_db")
+        try:
+            ref_val = float(raw_ref) if raw_ref is not None else None
+            off_val = float(raw_off) if raw_off is not None else None
+            status = await daemon.quick_calibrate(
+                reference_dba=ref_val,
+                explicit_offset_db=off_val,
+            )
+        except (TypeError, ValueError) as exc:
+            raise web.HTTPBadRequest(
+                text=json.dumps(
+                    {"ok": False, "error": str(exc), "status": daemon.status_dict()}
+                ),
+                content_type="application/json",
+            ) from exc
+        return web.json_response(
+            {
+                "ok": True,
+                "calibrated": status["calibrated"],
+                "calibration_offset_db": status["calibration_offset_db"],
+                "status": status,
+            }
+        )
+
     app.router.add_get("/", handle_index)
     app.router.add_get("/local/status", handle_status)
     app.router.add_post("/local/mode", handle_mode)
     app.router.add_post("/local/device", handle_device)
     app.router.add_post("/local/sync-schedule", handle_sync_schedule)
     app.router.add_post("/local/reload-config", handle_reload_config)
+    app.router.add_post("/local/calibrate", handle_calibrate)
     return app
 
 

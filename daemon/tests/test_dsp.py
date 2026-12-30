@@ -1,4 +1,5 @@
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -8,10 +9,12 @@ from mk_noise.dsp import (
     DEFAULT_DBFS_OFFSET,
     AcousticProcessor,
     design_a_weighting_sos,
+    design_high_bandpass_sos,
     design_speech_bandpass_sos,
     energy_avg_db,
     unpack_pcm_and_scrub,
 )
+from mk_noise.storage import LocalStore
 
 
 def _pack_s24_3le(samples_i32: np.ndarray) -> bytearray:
@@ -165,3 +168,143 @@ def test_energy_avg_db_logarithmic_mean() -> None:
     avg = energy_avg_db([30.0, 40.0])
     assert avg == pytest.approx(37.4036, abs=0.01)
     assert avg != pytest.approx(35.0, abs=1.0)
+
+
+def test_high_bandpass_1600_to_8000_hz_response() -> None:
+    fs = 48000
+    sos = design_high_bandpass_sos(fs)
+    _, h = scipy.signal.sosfreqz(sos, worN=[400.0, 1600.0, 3500.0, 8000.0, 18000.0], fs=fs)
+    gains_db = [20.0 * math.log10(max(float(np.abs(v)), 1e-12)) for v in h]
+
+    assert gains_db[0] < -40.0
+    assert gains_db[1] == pytest.approx(-3.01, abs=0.15)
+    assert gains_db[2] == pytest.approx(0.0, abs=0.05)
+    assert gains_db[3] == pytest.approx(-3.01, abs=0.15)
+    assert gains_db[4] < -25.0
+
+
+def _quiet_room_2s(fs: int, rng: np.random.Generator) -> np.ndarray:
+    t = np.arange(fs * 2, dtype=np.float64) / fs
+    low_hum = 4.5e-4 * np.sin(2.0 * math.pi * 250.0 * t)
+    hiss = rng.normal(0.0, 1.2e-4, size=fs * 2)
+    return low_hum + hiss
+
+
+def test_floor_transmitted_speech_band_is_clean_and_uploaded(tmp_path: Path) -> None:
+    fs = 48000
+    rng = np.random.default_rng(42)
+    proc = AcousticProcessor(sample_rate=fs)
+    store = LocalStore(tmp_path / "floor.db", now_ts=1_800_000_000)
+    try:
+        for idx in range(3):
+            proc.process_samples(_quiet_room_2s(fs, rng), ts=1_800_000_000 + idx * 2)
+
+        t = np.arange(fs * 2, dtype=np.float64) / fs
+        slab_signal = (
+            _quiet_room_2s(fs, rng)
+            + 2.8e-3 * np.sin(2.0 * math.pi * 300.0 * t)
+            + 2.2e-3 * np.sin(2.0 * math.pi * 700.0 * t)
+        )
+        m1 = proc.process_samples(slab_signal, ts=1_800_000_060)
+        m2 = proc.process_samples(slab_signal, ts=1_800_000_062)
+
+        for frame in (m1, m2):
+            assert frame.laeq > 37.0
+            assert (frame.lafmax - frame.laeq) < 6.0
+            assert (frame.leq_speech - frame.leq_high) > 10.0
+            assert frame.is_local_transient is False
+            store.record_sample(frame)
+
+        rollup = store.flush_open_minute()
+        assert rollup is not None
+        assert rollup.sample_count == 2
+        assert rollup.laeq == pytest.approx(energy_avg_db([m1.laeq, m2.laeq]), abs=0.05)
+
+        pending_samples, pending_rollups, _ = store.fetch_pending_upload(now_ts=1_800_000_070)
+        assert [s.ts for s in pending_samples] == [1_800_000_060, 1_800_000_062]
+        assert len(pending_rollups) == 1
+        assert pending_rollups[0].minute_ts == 1_800_000_060
+    finally:
+        store.close()
+
+
+def test_impulsive_local_bang_is_flagged_and_excluded_from_uploads_and_rollups(
+    tmp_path: Path,
+) -> None:
+    fs = 48000
+    rng = np.random.default_rng(7)
+    proc = AcousticProcessor(sample_rate=fs)
+    store = LocalStore(tmp_path / "impulse.db", now_ts=1_800_001_000)
+    try:
+        for idx in range(3):
+            proc.process_samples(_quiet_room_2s(fs, rng), ts=1_800_001_000 + idx * 2)
+
+        block = _quiet_room_2s(fs, rng)
+        burst_samples = int(0.050 * fs)
+        t_burst = np.arange(burst_samples, dtype=np.float64) / fs
+        broadband_burst = (
+            1.6e-2 * np.sin(2.0 * math.pi * 600.0 * t_burst)
+            + 1.6e-2 * np.sin(2.0 * math.pi * 1800.0 * t_burst)
+            + rng.normal(0.0, 1.2e-2, size=burst_samples)
+        )
+        block[fs : fs + burst_samples] += broadband_burst
+
+        bang_frame = proc.process_samples(block, ts=1_800_001_080)
+        assert (bang_frame.lafmax - bang_frame.laeq) >= 9.0
+        assert bang_frame.is_local_transient is True
+
+        store.record_sample(bang_frame)
+        rollup_only_transient = store.flush_open_minute()
+        assert rollup_only_transient is None
+
+        pending_samples, pending_rollups, _ = store.fetch_pending_upload(now_ts=1_800_001_090)
+        assert pending_samples == []
+        assert pending_rollups == []
+
+        clean_frame = proc.process_samples(_quiet_room_2s(fs, rng), ts=1_800_001_140)
+        assert clean_frame.is_local_transient is False
+        store.record_sample(clean_frame)
+        bang_frame_2 = proc.process_samples(block, ts=1_800_001_142)
+        assert bang_frame_2.is_local_transient is True
+        store.record_sample(bang_frame_2)
+
+        mixed_rollup = store.flush_open_minute()
+        assert mixed_rollup is not None
+        assert mixed_rollup.sample_count == 1
+        assert mixed_rollup.laeq == pytest.approx(clean_frame.laeq, abs=0.02)
+        assert mixed_rollup.lafmax == pytest.approx(clean_frame.lafmax, abs=0.02)
+    finally:
+        store.close()
+
+
+def test_in_room_treble_sound_is_flagged_and_excluded_from_rollups(tmp_path: Path) -> None:
+    fs = 48000
+    rng = np.random.default_rng(99)
+    proc = AcousticProcessor(sample_rate=fs)
+    store = LocalStore(tmp_path / "treble.db", now_ts=1_800_002_000)
+    try:
+        for idx in range(3):
+            proc.process_samples(_quiet_room_2s(fs, rng), ts=1_800_002_000 + idx * 2)
+
+        t = np.arange(fs * 2, dtype=np.float64) / fs
+        treble_block = (
+            _quiet_room_2s(fs, rng)
+            + 2.0e-3 * np.sin(2.0 * math.pi * 2500.0 * t)
+            + 1.8e-3 * np.sin(2.0 * math.pi * 4000.0 * t)
+            + 1.5e-3 * np.sin(2.0 * math.pi * 550.0 * t)
+        )
+        proc.process_samples(treble_block, ts=1_800_002_058)
+        treble_frame = proc.process_samples(treble_block, ts=1_800_002_060)
+
+        assert (treble_frame.lafmax - treble_frame.laeq) < 5.0
+        assert treble_frame.leq_high > 35.0
+        assert (treble_frame.leq_speech - treble_frame.leq_high) < 3.5
+        assert treble_frame.is_local_transient is True
+
+        store.record_sample(treble_frame)
+        assert store.flush_open_minute() is None
+        pending_samples, pending_rollups, _ = store.fetch_pending_upload(now_ts=1_800_002_070)
+        assert pending_samples == []
+        assert pending_rollups == []
+    finally:
+        store.close()

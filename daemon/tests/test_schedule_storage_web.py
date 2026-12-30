@@ -2,6 +2,7 @@ import csv
 import datetime
 import json
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 from aiohttp import web
@@ -293,6 +294,195 @@ async def test_control_web_strict_localhost_and_endpoints(tmp_path: Path) -> Non
     finally:
         await runner.cleanup()
         await daemon.shutdown()
+
+
+@pytest.mark.asyncio
+async def test_control_web_quick_calibrate_and_transient_diagnostics(tmp_path: Path) -> None:
+    base_ts = int(datetime.datetime(2026, 12, 30, 15, 0, tzinfo=BERLIN_TZ).timestamp())
+    cfg = DaemonConfig(
+        schedule_url="",
+        operator_mode="MANUAL_ON",
+        calibrated=False,
+        calibration_offset_db=0.0,
+    )
+    save_config(cfg, tmp_path)
+    daemon = NoiseMonitorDaemon(data_dir=tmp_path)
+    daemon.runtime_state = RuntimeState.CAPTURING
+
+    app = create_control_app(daemon)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, host="127.0.0.1", port=0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+
+    import aiohttp
+
+    try:
+        async with aiohttp.ClientSession() as client:
+            async with client.post(
+                f"http://127.0.0.1:{port}/local/calibrate",
+                json={"reference_dba": 30.3},
+            ) as resp_no_frame:
+                assert resp_no_frame.status == 400
+                err_body = await resp_no_frame.json()
+                assert err_body["ok"] is False
+
+            for idx in range(5):
+                await daemon._handle_frame(
+                    FrameMetrics(
+                        ts=base_ts + idx * 2,
+                        laeq=34.3,
+                        lafmax=36.1,
+                        leq_speech=32.0,
+                        leq_high=24.5,
+                        is_local_transient=False,
+                    )
+                )
+            await daemon._handle_frame(
+                FrameMetrics(
+                    ts=base_ts + 10,
+                    laeq=44.0,
+                    lafmax=54.5,
+                    leq_speech=38.0,
+                    leq_high=41.0,
+                    is_local_transient=True,
+                )
+            )
+
+            async with client.get(f"http://127.0.0.1:{port}/") as resp_html:
+                assert resp_html.status == 200
+                html = await resp_html.text()
+                assert "High Band (1.6–8 kHz)" in html
+                assert "Match Phone Reading" in html
+                assert "Set Offset" in html
+
+            async with client.post(
+                f"http://127.0.0.1:{port}/local/calibrate",
+                json={"reference_dba": 30.3},
+            ) as resp_ref:
+                assert resp_ref.status == 200
+                cal_body = await resp_ref.json()
+                assert cal_body["ok"] is True
+                assert cal_body["calibrated"] is True
+                assert cal_body["calibration_offset_db"] == pytest.approx(-4.0, abs=0.01)
+                st = cal_body["status"]
+                assert st["recent_10s_clean_laeq"] == pytest.approx(30.3, abs=0.02)
+                assert st["latest_frame"]["is_local_transient"] is True
+                assert st["latest_frame"]["crest_db"] == pytest.approx(10.5, abs=0.02)
+                assert st["latest_frame"]["leq_high"] == pytest.approx(37.0, abs=0.02)
+
+            disk_cfg = load_config(tmp_path)
+            assert disk_cfg.calibrated is True
+            assert disk_cfg.calibration_offset_db == pytest.approx(-4.0, abs=0.01)
+            assert daemon.processor.calibration_offset_db == pytest.approx(-4.0, abs=0.01)
+
+            async with client.post(
+                f"http://127.0.0.1:{port}/local/calibrate",
+                json={"offset_db": 1.75},
+            ) as resp_off:
+                assert resp_off.status == 200
+                off_body = await resp_off.json()
+                assert off_body["ok"] is True
+                assert off_body["calibration_offset_db"] == pytest.approx(1.75, abs=0.01)
+                assert off_body["status"]["recent_10s_clean_laeq"] == pytest.approx(36.05, abs=0.02)
+
+            disk_cfg_2 = load_config(tmp_path)
+            assert disk_cfg_2.calibrated is True
+            assert disk_cfg_2.calibration_offset_db == pytest.approx(1.75, abs=0.01)
+    finally:
+        await runner.cleanup()
+        await daemon.shutdown()
+
+
+def test_pre_v2_sqlite_schema_migration_preserves_rows(tmp_path: Path) -> None:
+    db_path = tmp_path / "legacy.db"
+    raw_conn = sqlite3.connect(str(db_path))
+    try:
+        raw_conn.executescript(
+            """
+            CREATE TABLE samples_2s (
+                ts INTEGER PRIMARY KEY,
+                laeq REAL NOT NULL,
+                lafmax REAL NOT NULL,
+                leq_speech REAL NOT NULL,
+                uploaded INTEGER DEFAULT 0
+            );
+            INSERT INTO samples_2s (ts, laeq, lafmax, leq_speech, uploaded)
+            VALUES
+                (1798650000, 31.2, 34.0, 29.1, 0),
+                (1798650002, 33.4, 36.8, 31.5, 1);
+            """
+        )
+        raw_conn.commit()
+    finally:
+        raw_conn.close()
+
+    store = LocalStore(db_path, now_ts=1_798_650_120)
+    try:
+        cols = {
+            str(r["name"])
+            for r in store._conn.execute("PRAGMA table_info(samples_2s)").fetchall()
+        }
+        assert "leq_high" in cols
+        assert "is_local_transient" in cols
+
+        rows = store._conn.execute(
+            "SELECT ts, laeq, leq_high, is_local_transient, uploaded FROM samples_2s ORDER BY ts ASC"
+        ).fetchall()
+        assert len(rows) == 2
+        assert float(rows[0]["laeq"]) == pytest.approx(31.2)
+        assert float(rows[0]["leq_high"]) == 0.0
+        assert int(rows[0]["is_local_transient"]) == 0
+        assert int(rows[1]["uploaded"]) == 1
+
+        pending_samples, pending_rollups, _ = store.fetch_pending_upload(now_ts=1_798_650_120)
+        assert [s.ts for s in pending_samples] == [1_798_650_000]
+        assert len(pending_rollups) == 1
+        assert pending_rollups[0].sample_count == 2
+    finally:
+        store.close()
+
+    store_reopened = LocalStore(db_path, now_ts=1_798_650_120)
+    store_reopened.close()
+
+
+def test_isolated_single_frame_spike_guard_and_transient_stats_today(tmp_path: Path) -> None:
+    day_ts = int(datetime.datetime(2026, 12, 30, 11, 0, tzinfo=BERLIN_TZ).timestamp())
+    store = LocalStore(tmp_path / "spikes.db", now_ts=day_ts)
+    try:
+        levels = [30.0, 30.2, 41.0, 30.1, 30.0, 29.9]
+        for idx, val in enumerate(levels):
+            store.record_sample(
+                FrameMetrics(
+                    ts=day_ts + idx * 2,
+                    laeq=val,
+                    lafmax=val + 2.0,
+                    leq_speech=val - 1.5,
+                    leq_high=val - 8.0,
+                    is_local_transient=False,
+                )
+            )
+        store.record_sample(
+            FrameMetrics(
+                ts=day_ts + 20,
+                laeq=45.0,
+                lafmax=55.0,
+                leq_speech=40.0,
+                leq_high=42.0,
+                is_local_transient=True,
+            )
+        )
+        rollup = store.flush_open_minute()
+        assert rollup is not None
+        assert rollup.sample_count == 5
+        assert rollup.laeq == pytest.approx(30.04, abs=0.05)
+        assert rollup.lafmax == pytest.approx(32.2, abs=0.05)
+
+        stats = store.transient_stats_today(now_ts=day_ts + 30)
+        assert stats == {"filtered_frames_today": 1, "total_frames_today": 7}
+    finally:
+        store.close()
 
 
 def test_crash_recovery_finalizes_orphaned_minutes(tmp_path: Path) -> None:
