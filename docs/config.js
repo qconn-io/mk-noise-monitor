@@ -1,5 +1,5 @@
 window.MK_NOISE_CONFIG = {
-  apiBaseUrl: "http://127.0.0.1:8787",
+  apiBaseUrl: "https://mk-noise-api.qconn-mk.workers.dev",
   livePollMs: 5000,
   timezone: "Europe/Berlin"
 };

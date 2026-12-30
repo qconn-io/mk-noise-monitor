@@ -5,5 +5,5 @@ compatibility_date = "2025-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "mk-noise-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "e2e7ebce-9805-408f-be7b-a84a1f72de0a"
 migrations_dir = "migrations"
