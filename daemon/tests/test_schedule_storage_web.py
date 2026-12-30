@@ -37,23 +37,19 @@ from mk_noise.uploader import (
 
 
 @pytest.mark.parametrize(
-    ("raw_cat", "raw_title", "expected"),
+    ("raw_cat", "raw_title"),
     [
-        ("Pilates", "infrared power pilates with Maja", "Pilates Session"),
-        ("Yoga", "Vinyasa Flow @ Downtown Studio Hauptstrasse", "Yoga Session"),
-        ("Functional", "HIIT Circuit", "Functional Training"),
-        ("General", "Morning Bootcamp Intensive", "Functional Training"),
-        ("Wellness", "Candlelight Soundbath & Breathwork", "Mindfulness Session"),
-        ("Meditation", "Guided Breath", "Mindfulness Session"),
-        ("Fitness", "infrared lift & sculpt | house beats", "Fitness Session"),
-        ("Other", "Evening Dance Sculpt", "Fitness Session"),
-        ("Pilates", "Yoga Fusion Sculpt", "Pilates Session"),
-        ("Unknown Category", "Special Event Downtown", "Scheduled Session"),
+        ("Pilates", "infrared power pilates with Maja"),
+        ("Yoga", "Vinyasa Flow @ Downtown Studio Hauptstrasse"),
+        ("Functional", "HIIT Circuit"),
+        ("Wellness", "Candlelight Soundbath & Breathwork"),
+        ("Fitness", "infrared lift & sculpt | house beats"),
+        ("Unknown Category", "Special Event Downtown"),
     ],
 )
-def test_strict_category_anonymizer(raw_cat: str, raw_title: str, expected: str) -> None:
+def test_strict_category_anonymizer(raw_cat: str, raw_title: str) -> None:
     result = anonymize_category(raw_cat, raw_title)
-    assert result == expected
+    assert result == "Scheduled Session"
     assert result in ALLOWED_PUBLIC_CATEGORIES
 
 
@@ -76,7 +72,7 @@ def test_card_parser_and_zero_identifier_leak_across_wire() -> None:
     )
     assert private_slot is not None
     assert private_slot.raw_category == "Fitness"
-    assert private_slot.public_category == "Fitness Session"
+    assert private_slot.public_category == "Scheduled Session"
 
     public_slot = to_public_course_slot(private_slot)
     snap = build_public_state_snapshot(
@@ -94,10 +90,10 @@ def test_card_parser_and_zero_identifier_leak_across_wire() -> None:
         course_slots=[public_slot],
     )
     serialized = json.dumps(wire).lower()
-    for forbidden in ("downtown-venue", "hauptstrasse", "infrared", "ella", "innenstadt", "house beats", "paused_call"):
+    for forbidden in ("downtown-venue", "hauptstrasse", "infrared", "ella", "innenstadt", "house beats", "paused_call", "fitness", "pilates", "yoga"):
         assert forbidden not in serialized
     assert wire["state"]["runtime_state"] == "PAUSED_LOCAL"
-    assert wire["course_slots"][0]["category"] == "Fitness Session"
+    assert wire["course_slots"][0]["category"] == "Scheduled Session"
 
 
 def test_compute_capture_windows_merges_60m_gaps() -> None:
@@ -219,7 +215,7 @@ async def test_storage_rollups_uploader_retry_and_csv_export(tmp_path: Path) -> 
         assert ok_second is True
         assert store.pending_counts() == {"samples_2s": 0, "rollups_1m": 0, "courses": 0}
         assert len(received_batches) == 1
-        assert received_batches[0]["course_slots"][0]["category"] == "Pilates Session"
+        assert received_batches[0]["course_slots"][0]["category"] == "Scheduled Session"
         assert "Private Reformer Blast" not in json.dumps(received_batches[0])
         await uploader.close()
     finally:
@@ -235,7 +231,7 @@ async def test_storage_rollups_uploader_retry_and_csv_export(tmp_path: Path) -> 
     assert row["date_berlin"] == "2026-12-30"
     assert row["time_berlin"] == "14:00-14:45"
     assert row["raw_title"] == "Private Reformer Blast"
-    assert row["public_category"] == "Pilates Session"
+    assert row["public_category"] == "Scheduled Session"
     assert row["sample_minutes"] == "1"
     assert float(row["laeq_dba"]) == pytest.approx(37.40, abs=0.02)
     assert float(row["lafmax_dba"]) == pytest.approx(46.50, abs=0.02)

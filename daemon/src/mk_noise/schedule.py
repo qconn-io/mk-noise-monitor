@@ -92,43 +92,26 @@ class CaptureWindow:
     slot_count: int
 
 
-def _classify_single_text(text: str) -> PublicCategory | None:
+def _classify_single_text(text: str) -> str | None:
     lowered = text.lower()
-    if "pilates" in lowered:
-        return "Pilates Session"
-    if "yoga" in lowered:
-        return "Yoga Session"
-    if "functional" in lowered or "bootcamp" in lowered:
-        return "Functional Training"
-    if "meditation" in lowered or "soundbath" in lowered or "breath" in lowered:
-        return "Mindfulness Session"
-    if "fitness" in lowered or "sculpt" in lowered or "dance" in lowered:
-        return "Fitness Session"
+    for token in ("pilates", "yoga", "functional", "bootcamp", "meditation", "soundbath", "breath", "fitness", "sculpt", "dance"):
+        if token in lowered:
+            return token
     return None
 
 
 def anonymize_category(raw_category: str, raw_title: str = "") -> PublicCategory:
-    """Map raw schedule metadata strictly onto one of the 6 neutral public categories."""
-    if raw_category:
-        by_cat = _classify_single_text(raw_category)
-        if by_cat is not None:
-            return by_cat
-    if raw_title:
-        by_title = _classify_single_text(raw_title)
-        if by_title is not None:
-            return by_title
+    """Map all schedule slots strictly onto the single neutral public label 'Scheduled Session'."""
+    _ = (raw_category, raw_title)
     return "Scheduled Session"
 
 
 def to_public_course_slot(slot: PrivateCourseSlot) -> PublicCourseSlot:
-    cat = slot.public_category
-    if cat not in ALLOWED_PUBLIC_CATEGORIES:
-        cat = anonymize_category(slot.raw_category, slot.raw_title)
     return PublicCourseSlot(
         slot_id=slot.slot_id,
         start_ts=slot.start_ts,
         end_ts=slot.end_ts,
-        category=cat,
+        category="Scheduled Session",
     )
 
 

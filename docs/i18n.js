@@ -3,15 +3,6 @@
 
   const TZ = (window.MK_NOISE_CONFIG && window.MK_NOISE_CONFIG.timezone) || "Europe/Berlin";
 
-  const CATEGORIES = {
-    "Fitness Session": { de: "Fitness-Kurs", en: "Fitness Session" },
-    "Pilates Session": { de: "Pilates-Kurs", en: "Pilates Session" },
-    "Yoga Session": { de: "Yoga-Kurs", en: "Yoga Session" },
-    "Functional Training": { de: "Functional Training", en: "Functional Training" },
-    "Mindfulness Session": { de: "Mindfulness-Kurs", en: "Mindfulness Session" },
-    "Scheduled Session": { de: "Geplanter Kurs", en: "Scheduled Session" }
-  };
-
   const PAIRS = {
     "demo-badge": ["Vorschau-Beispieldaten", "Preview Demo Data"],
     "app-subtitle": ["Orientierungshilfe für Kursraum & Mischpult", "Guidance for Studio Floor & Mixer"],
@@ -121,9 +112,8 @@
     return (lang === "en" ? DTF.dayEn : DTF.dayDe).format(new Date(tsSec * 1000));
   }
 
-  function translateCategory(cat, lang) {
-    const entry = CATEGORIES[cat];
-    return entry ? (entry[lang] || entry.de) : String(cat || "");
+  function translateCategory(_cat, lang) {
+    return lang === "en" ? "Session" : "Kurs";
   }
 
   function getStrings(lang) {
@@ -296,16 +286,16 @@
     const baseLaeq = 30.3, baseSpeech = 27.7, minuteNow = Math.floor(nowSec / 60) * 60;
 
     const todayTemplates = [
-      { startOff: -14400, endOff: -10800, cat: "Yoga Session", laeq: 30.8, vd: 1.5, lafmax: 34.4 },
-      { startOff: -7200, endOff: -3600, cat: "Pilates Session", laeq: 33.2, vd: 4.5, lafmax: 39.2 },
-      { startOff: -2400, endOff: 1200, cat: "Fitness Session", laeq: 34.6, vd: 11.5, lafmax: 42.8 },
-      { startOff: 3600, endOff: 7200, cat: "Mindfulness Session", laeq: 30.7, vd: 1.4, lafmax: 34.0 }
+      { startOff: -14400, endOff: -10800, cat: "Scheduled Session", laeq: 30.8, vd: 1.5, lafmax: 34.4 },
+      { startOff: -7200, endOff: -3600, cat: "Scheduled Session", laeq: 33.2, vd: 4.5, lafmax: 39.2 },
+      { startOff: -2400, endOff: 1200, cat: "Scheduled Session", laeq: 34.6, vd: 11.5, lafmax: 42.8 },
+      { startOff: 3600, endOff: 7200, cat: "Scheduled Session", laeq: 30.7, vd: 1.4, lafmax: 34.0 }
     ];
 
     const pastTemplates = [
-      { cat: "Yoga Session", laeq: 30.8, vd: 1.5, lafmax: 34.2 },
-      { cat: "Pilates Session", laeq: 31.8, vd: 4.5, lafmax: 37.8 },
-      { cat: "Functional Training", laeq: 34.6, vd: 11.5, lafmax: 43.1 }
+      { cat: "Scheduled Session", laeq: 30.8, vd: 1.5, lafmax: 34.2 },
+      { cat: "Scheduled Session", laeq: 31.8, vd: 4.5, lafmax: 37.8 },
+      { cat: "Scheduled Session", laeq: 34.6, vd: 11.5, lafmax: 43.1 }
     ];
 
     for (let d = 13; d >= 0; d -= 1) {

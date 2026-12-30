@@ -372,16 +372,6 @@ class LocalStore:
             dt_str = datetime.datetime.fromtimestamp(int(row["start_ts"]), BERLIN_TZ).strftime(
                 "%Y-%m-%d"
             )
-            pub = anonymize_category(str(row["public_category"]), str(row["raw_title"]))
-            if str(row["public_category"]) in (
-                "Fitness Session",
-                "Pilates Session",
-                "Yoga Session",
-                "Functional Training",
-                "Mindfulness Session",
-                "Scheduled Session",
-            ):
-                pub = row["public_category"]
             out.append(
                 PrivateCourseSlot(
                     slot_id=str(row["slot_id"]),
@@ -390,7 +380,7 @@ class LocalStore:
                     end_ts=int(row["end_ts"]),
                     raw_title=str(row["raw_title"]),
                     raw_category=str(row["raw_category"]),
-                    public_category=pub,
+                    public_category="Scheduled Session",
                 )
             )
         return out
@@ -475,26 +465,15 @@ class LocalStore:
             )
             for r in rollup_rows
         ]
-        courses: list[PublicCourseSlot] = []
-        for r in course_rows:
-            cat = str(r["public_category"])
-            if cat not in (
-                "Fitness Session",
-                "Pilates Session",
-                "Yoga Session",
-                "Functional Training",
-                "Mindfulness Session",
-                "Scheduled Session",
-            ):
-                cat = anonymize_category(str(r["raw_category"]), str(r["raw_title"]))
-            courses.append(
-                PublicCourseSlot(
-                    slot_id=str(r["slot_id"]),
-                    start_ts=int(r["start_ts"]),
-                    end_ts=int(r["end_ts"]),
-                    category=cat,  # type: ignore[arg-type]
-                )
+        courses: list[PublicCourseSlot] = [
+            PublicCourseSlot(
+                slot_id=str(r["slot_id"]),
+                start_ts=int(r["start_ts"]),
+                end_ts=int(r["end_ts"]),
+                category="Scheduled Session",
             )
+            for r in course_rows
+        ]
         return samples, rollups, courses
 
     def mark_uploaded(
