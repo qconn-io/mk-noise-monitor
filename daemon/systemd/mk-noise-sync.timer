@@ -1,0 +1,10 @@
+[Unit]
+Description=Run MK Noise Level Monitor Schedule Sync Daily
+
+[Timer]
+OnCalendar=*-*-* 06:15:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

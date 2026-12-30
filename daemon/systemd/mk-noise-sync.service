@@ -1,0 +1,8 @@
+[Unit]
+Description=MK Noise Level Monitor Daily Schedule Sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart="%h/work/nose meter/daemon/.venv/bin/mk-noise" sync-schedule

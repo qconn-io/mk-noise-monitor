@@ -1,0 +1,14 @@
+[Unit]
+Description=MK Noise Level Monitor Sensor Daemon (Volatile RAM DSP)
+After=network-online.target sound.target pipewire.service wireplumber.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart="%h/work/nose meter/daemon/.venv/bin/mk-noise" run
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
