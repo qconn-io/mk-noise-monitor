@@ -467,6 +467,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.mixer-dba-readout {
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
 .gauge-wrap {
   display: flex;
   flex-direction: column;
@@ -722,6 +734,108 @@ body {
   background: var(--green-bg);
   color: var(--green-fg);
   border-color: var(--green-border);
+}
+
+.win-badge.tone-noticeable {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border-color: var(--amber-border);
+}
+
+.win-badge.tone-action {
+  background: var(--red-bg);
+  color: var(--red-fg);
+  border-color: var(--red-border);
+}
+
+.kt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kt-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kt-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kt-toggle-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.kt-toggle-card:hover {
+  background: var(--bg-muted);
+}
+
+.kt-toggle-card:has(.kt-checkbox:checked) {
+  background: var(--accent-blue-soft);
+  border-color: rgba(29, 78, 216, 0.32);
+}
+
+.kt-toggle-card:focus-within {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+.kt-checkbox {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent-blue);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.kt-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kt-toggle-title {
+  font-size: 0.89rem;
+  font-weight: 750;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.kt-toggle-sub {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.kt-legal-explain {
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.kt-legal-explain strong {
+  color: var(--text-primary);
+  margin-right: 5px;
 }
 
 .pill-tabs {
@@ -1008,6 +1122,16 @@ body {
   width: 13px;
   height: 3px;
   border-radius: 2px;
+}
+
+.swatch-effective {
+  background: #0f766e;
+  height: 3.5px;
+}
+
+.swatch-raw {
+  background: repeating-linear-gradient(90deg, #2563eb 0 4px, transparent 4px 7px);
+  height: 2.5px;
 }
 
 .swatch-penetration {
@@ -1504,6 +1628,10 @@ body {
   }
 
   .tech-cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kt-controls-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

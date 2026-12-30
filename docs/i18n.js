@@ -21,25 +21,35 @@
     "gauge-lbl-amber": ["Spürbar", "Noticeable"],
     "gauge-lbl-red": ["Zu laut", "Too loud"],
     "chip-voice-label": ["Stimme / Headset:", "Voice / Headset:"],
-    "chip-music-label": ["Musik & Gesamtpegel:", "Music & Overall Level:"],
+    "chip-music-label": ["Wirksamer Pegel:", "Effective Level:"],
+    "kt-heading": ["TA Lärm Zuschläge (Anhang A.2.5.2)", "TA Lärm Surcharges (Annex A.2.5.2)"],
+    "kt-music-title": ["Hörbare Musik / Rhythmus (+3 dB)", "Distinguishable Music / Beat (+3 dB)"],
+    "kt-music-sub": ["TA Lärm A.2.5.2 — mäßige Ton-/Informationshaltigkeit", "TA Lärm A.2.5.2 — moderate tonal/informational content"],
+    "kt-voice-title": ["Verständliche Trainer-Stimme / Headset (+6 dB)", "Distinguishable Coach Voice / Headset (+6 dB)"],
+    "kt-voice-sub": ["TA Lärm A.2.5.2 — starke Informationshaltigkeit (Sprache)", "TA Lärm A.2.5.2 — strong informational content (speech)"],
+    "kt-legal-title": ["Warum gelten diese Zuschläge rechtlich?", "Why do these surcharges apply legally?"],
+    "kt-legal-body": [
+      "Nach TA Lärm Nr. 6.2 liegt der Innenraum-Richtwert tagsüber bei 35 dB(A) (nachts 25 dB(A)) für den Beurteilungspegel (Lr). Weil das menschliche Gehirn erkennbare Musik (+3 dB) und vor allem verständliche Mikrofon-/Trainer-Stimmen (+6 dB) unwillkürlich mitverfolgt, schreibt TA Lärm Anhang A.2.5.2 einen nicht-kumulativen Zuschlag von +3 dB bzw. maximal +6 dB vor — jedoch nur in Zeitabschnitten, in denen Musik oder Stimme tatsächlich über den stillen Raum-Ruhepegel hinausragen. Praktischer Vorteil fürs Studio: Wird das Headset so eingepegelt, dass oben keine Sprache mehr heraushörbar ist, entfällt der +6-dB-Stimmzuschlag sofort. (Hinweis: Offizielle TA-Lärm-Messungen mitteln Lr über 16 Std. tags / lauteste Nachtstunde; hier wird der Live-Kurspegel zur direkten Mischpult-Orientierung gezeigt.)",
+      "Under TA Lärm No. 6.2, the indoor guideline limit is 35 dB(A) during the day (25 dB(A) at night) for the assessment level (Lr). Because the human brain involuntarily tracks recognizable music (+3 dB) and especially intelligible microphone/coach speech (+6 dB), TA Lärm Annex A.2.5.2 mandates a non-cumulative surcharge of +3 dB or up to +6 dB — applied only during intervals when music or speech actually rises above the quiet room baseline. Practical benefit for the studio: once the headset is adjusted so speech is no longer intelligible upstairs, the +6 dB voice surcharge drops away immediately. (Note: Official TA Lärm assessments average Lr over 16 h day / loudest night hour; this dashboard shows live class levels for direct mixer guidance.)"
+    ],
     "report-heading": ["Kurs-Rückblick: Was klappt gut, wo nachjustieren?", "Session Review: What works well, where to adjust?"],
     "report-tab-1d": ["Heute", "Today"],
     "report-tab-7d": ["Letzte 7 Tage", "Last 7 Days"],
     "report-tab-14d": ["14 Tage", "14 Days"],
     "upcoming-heading": ["Nächste Messfenster:", "Next Windows:"],
-    "timeline-heading": ["Zeitverlauf: Wie stark trägt Schall nach oben?", "Timeline: How much sound carries upstairs?"],
+    "timeline-heading": ["Zeitverlauf: Raumpegel & wirksamer TA-Lärm-Pegel in dB(A)", "Timeline: Room Level & Effective TA Lärm Level in dB(A)"],
     "timeline-subtitle": [
-      "Anstieg über den stillen Raum-Ruhepegel (0 dB = Ruhe · ab +6 dB spürbar · ab +10 dB deutlich hörbar)",
-      "Rise above quiet room floor (0 dB = quiet · +6 dB noticeable · +10 dB clearly audible)"
+      "Gemessener Rohpegel, wirksamer Beurteilungspegel inkl. aktivem Zuschlag und 35 dB(A) Tag-Grenzwert (nachts 25 dB(A))",
+      "Measured raw level, effective assessment level incl. active surcharge, and 35 dB(A) day limit (25 dB(A) night)"
     ],
     "reset-zoom-btn": ["Zoom zurücksetzen", "Reset zoom"],
     "tab-live": ["Live (2 Std.)", "Live (2h)"],
     "tab-today": ["Heute", "Today"],
     "tab-7d": ["7 Tage", "7 Days"],
     "tab-14d": ["14 Tage", "14 Days"],
-    "leg-main-line": ["Übertragung (+dB)", "Transmission (+dB)"],
-    "leg-main-p6": ["Spürbar (+6 dB)", "Noticeable (+6 dB)"],
-    "leg-main-p10": ["Deutlich hörbar (+10 dB)", "Clearly audible (+10 dB)"],
+    "leg-main-eff": ["Wirksamer Pegel (inkl. Zuschlag)", "Effective Level (incl. surcharge)"],
+    "leg-main-raw": ["Gemessener Rohpegel LAeq", "Measured Raw LAeq"],
+    "leg-main-ta": ["TA Lärm Grenzwert (35 / 25 dB(A))", "TA Lärm Limit (35 / 25 dB(A))"],
     "leg-main-slot": ["Kursfenster", "Session window"],
     "empty-switch-today": ["Auf „Heute“ wechseln", "Switch to \"Today\""],
     "tips-heading": ["Warum trägt die Stimme stärker als die Musik?", "Why does voice carry further than music?"],
@@ -130,11 +140,69 @@
     return map[status] || status;
   }
 
-  function formatWinBadge(greenCount, totalCount, lang) {
+  function formatKtPill(musicOn, voiceOn, lang) {
+    const en = lang === "en";
+    if (voiceOn) {
+      return en
+        ? "Max +6 dB active (legal K_T cap, non-cumulative)"
+        : "Max. +6 dB aktiv (gesetzl. Obergrenze K_T, nicht kumulativ)";
+    }
+    if (musicOn) return en ? "+3 dB active" : "+3 dB aktiv";
+    return en ? "0 dB (raw level only)" : "0 dB (nur Rohpegel)";
+  }
+
+  function formatMainBaseLegend(baseLaeq, lang) {
+    const val = baseLaeq.toFixed(1);
+    return lang === "en" ? `Quiet base (${val} dB(A))` : `Ruhepegel (${val} dB(A))`;
+  }
+
+  function formatMixerDbaReadout(liveWin, evalRes, taLimit, baseLaeq, lang) {
+    const en = lang === "en";
+    const lim = taLimit.toFixed(1);
+    const base = baseLaeq.toFixed(1);
+    if (!liveWin || !evalRes) {
+      return en
+        ? `Standby · Limit ${lim} dB(A) · Quiet base ${base} dB(A)`
+        : `Ruhemodus · Grenzwert ${lim} dB(A) · Ruhebasis ${base} dB(A)`;
+    }
+    const eff = evalRes.effectiveLr.toFixed(1);
+    const raw = liveWin.laeq.toFixed(1);
+    if (evalRes.appliedKt > 0) {
+      const kt = evalRes.appliedKt.toFixed(0);
+      return en
+        ? `Effective level: ${eff} dB(A) (Raw ${raw} dB(A) + ${kt} dB surcharge) · Limit ${lim} dB(A) · Quiet base ${base} dB(A)`
+        : `Wirksamer Pegel: ${eff} dB(A) (Roh ${raw} dB(A) + ${kt} dB Zuschlag) · Grenzwert ${lim} dB(A) · Ruhebasis ${base} dB(A)`;
+    }
+    return en
+      ? `Effective level: ${eff} dB(A) (no surcharge) · Limit ${lim} dB(A) · Quiet base ${base} dB(A)`
+      : `Wirksamer Pegel: ${eff} dB(A) (kein Zuschlag) · Grenzwert ${lim} dB(A) · Ruhebasis ${base} dB(A)`;
+  }
+
+  function formatMainCursorReadout(info, lang) {
+    const en = lang === "en";
+    const time = formatTime(info.ts, lang);
+    const slotPart = info.slot ? " · " + translateCategory(info.slot.category, lang) : "";
+    const raw = info.rawLaeq.toFixed(1);
+    const eff = info.effectiveLr.toFixed(1);
+    const lim = info.taLimit.toFixed(1);
+    const base = info.baseLaeq.toFixed(1);
+    if (info.appliedKt > 0) {
+      const kt = info.appliedKt.toFixed(0);
+      return en
+        ? `${time}${slotPart} · Raw ${raw} dB(A) + ${kt} dB surcharge = ${eff} dB(A) (Limit ${lim} dB(A) · Quiet base ${base} dB(A))`
+        : `${time}${slotPart} · Rohpegel ${raw} dB(A) + ${kt} dB Zuschlag = ${eff} dB(A) (Grenzwert ${lim} dB(A) · Ruhepegel ${base} dB(A))`;
+    }
+    const cmp = info.rawLaeq > info.taLimit ? (en ? "above" : "über") : (en ? "under" : "unter");
+    return en
+      ? `${time}${slotPart} · ${raw} dB(A) (no surcharge · ${cmp} ${lim} dB(A) limit · Quiet base ${base} dB(A))`
+      : `${time}${slotPart} · ${raw} dB(A) (kein Zuschlag · ${cmp} ${lim} dB(A) Grenzwert · Ruhepegel ${base} dB(A))`;
+  }
+
+  function formatWinBadge(okCount, totalCount, lang) {
     if (!totalCount) return lang === "en" ? "No sessions yet" : "Noch keine Kurse";
     return lang === "en"
-      ? `${greenCount} of ${totalCount} sessions in green zone`
-      : `${greenCount} von ${totalCount} Kursen im grünen Bereich`;
+      ? `${okCount} of ${totalCount} sessions within 35 dB(A)`
+      : `${okCount} von ${totalCount} Kursen unter 35 dB(A)`;
   }
 
   function formatHeroCopy(kind, lang, ctx) {
@@ -153,106 +221,141 @@
     if (kind === "green") {
       return {
         badge: en ? "Quiet Upstairs" : "Oben ruhig",
-        headline: en ? "All good — Upstairs stays quiet" : "Alles gut — Oben bleibt es ruhig",
+        headline: en ? "All good — Safely under 35 dB(A)" : "Alles gut — Sicher unter 35 dB(A)",
         body: en
-          ? "Voice and music sit comfortably in the green target zone. Keep current mixer and headset settings."
-          : "Stimme und Musik liegen entspannt im grünen Zielbereich. Aktuelle Einstellung am Mischpult einfach beibehalten.",
+          ? "Effective assessment level sits comfortably below the TA Lärm limit. Keep current mixer and headset settings."
+          : "Der wirksame Beurteilungspegel liegt entspannt unter dem TA-Lärm-Richtwert. Aktuelle Einstellung am Mischpult einfach beibehalten.",
         tipLabel: "", tipText: ""
       };
     }
     if (kind === "amber") {
       return {
         badge: en ? "Noticeable" : "Spürbar",
-        headline: en ? "Voice or level getting noticeable upstairs" : "Stimme oder Pegel oben langsam spürbar",
+        headline: en ? "Getting close to the TA Lärm limit" : "Pegel rückt nah an den TA-Lärm-Grenzwert",
         body: en
-          ? "Transmission has crossed into the amber caution band. A small trim keeps the floor above quiet."
-          : "Die Übertragung bewegt sich in den gelben Bereich. Eine kleine Korrektur hält die Wohnung darüber ruhig.",
+          ? "Effective level or voice energy is in the caution band. A small trim keeps the floor above quiet."
+          : "Wirksamer Pegel oder Stimmanteil liegen im gelben Bereich. Eine kleine Korrektur hält die Wohnung darüber ruhig.",
         tipLabel: en ? "Mixer Tip:" : "Tipp am Mischpult:",
         tipText: ctx.voiceHigh
-          ? (en ? "Turn headset gain down by ~1–2 dB or trim 250–1,000 Hz slightly." : "Headset-Gain ca. 1–2 dB zurücknehmen oder Stimm-Mitten (250–1.000 Hz) leicht absenken.")
-          : (en ? "Lower master output slightly so the room stays under the reference threshold." : "Master-Pegel minimal zurücknehmen, damit der Raum sicher unter dem Richtwert bleibt.")
+          ? (en ? "Turn headset gain down by ~1–2 dB or trim 250–1,000 Hz slightly so the +6 dB speech surcharge drops." : "Headset-Gain ca. 1–2 dB zurücknehmen oder Stimm-Mitten (250–1.000 Hz) leicht absenken.")
+          : (en ? "Lower master output slightly so the effective level stays safely below the threshold." : "Master-Pegel minimal zurücknehmen, damit der Raum sicher unter dem Richtwert bleibt.")
       };
     }
     return {
       badge: en ? "Too Loud" : "Zu laut",
-      headline: en ? "Action needed — Clearly audible upstairs" : "Nachjustieren — Oben deutlich hörbar",
+      headline: en ? "Action needed — Above TA Lärm threshold" : "Nachjustieren — Über TA-Lärm-Grenzwert",
       body: en
-        ? "Sound energy is carrying past the comfort threshold into the flat above."
-        : "Aktuell überträgt sich spürbar zu viel Energie durch die Decke nach oben.",
+        ? "Effective assessment level exceeds the indoor threshold for the flat above."
+        : "Der wirksame Beurteilungspegel überschreitet aktuell den Richtwert für die Wohnung darüber.",
       tipLabel: en ? "Mixer Tip:" : "Tipp am Mischpult:",
       tipText: ctx.voiceHigh
-        ? (en ? "Reduce headset gain noticeably or cut vocal mids (250–1,000 Hz) by 3–4 dB." : "Headset-Gain spürbar reduzieren oder Stimm-Mitten (250–1.000 Hz) um ca. 3–4 dB absenken.")
-        : (en ? "Turn master volume down by 2–3 dB now to bring broadband level below the limit." : "Master-Lautstärke jetzt um 2–3 dB absenken, um unter den Richtwert zu kommen.")
+        ? (en ? "Reduce headset gain noticeably or cut vocal mids (250–1,000 Hz) by 3–4 dB so voice is no longer intelligible upstairs." : "Headset-Gain spürbar reduzieren oder Stimm-Mitten (250–1.000 Hz) um ca. 3–4 dB absenken, damit oben keine Sprache mehr durchdringt.")
+        : (en ? "Turn master volume down by 2–3 dB now to bring effective level back below the limit." : "Master-Lautstärke jetzt um 2–3 dB absenken, um wieder unter den Richtwert zu kommen.")
     };
   }
 
   function formatSessionTakeaway(entry, lang) {
     const en = lang === "en";
-    const vd = entry.speech_delta_db;
-    const margin = entry.ta_limit_dba - entry.laeq;
+    const raw = entry.laeq.toFixed(1);
+    const eff = entry.effectiveLr.toFixed(1);
+    const limit = entry.ta_limit_dba.toFixed(0);
+    const kt = entry.appliedKt.toFixed(0);
+    const vd = entry.speechDelta;
+
+    if (entry.appliedKt > 0) {
+      const reason = entry.voiceKt >= entry.musicKt && entry.voiceKt > 0
+        ? (en ? "voice surcharge" : "Stimm-Zuschlag")
+        : (en ? "music surcharge" : "Musik-Zuschlag");
+      if (entry.status === "elevated") {
+        return en
+          ? `Raw ${raw} dB(A) + ${kt} dB ${reason} = ${eff} dB(A) (above ${limit} dB(A) limit)`
+          : `Rohpegel ${raw} dB(A) + ${kt} dB ${reason} = ${eff} dB(A) (über ${limit} dB(A) Richtwert)`;
+      }
+      return en
+        ? `Raw ${raw} dB(A) + ${kt} dB ${reason} = ${eff} dB(A) — close to ${limit} dB(A) limit`
+        : `Rohpegel ${raw} dB(A) + ${kt} dB ${reason} = ${eff} dB(A) — nah am ${limit} dB(A) Richtwert`;
+    }
+
     if (entry.status === "ok") {
       return en
-        ? `Quiet upstairs: voice +${vd.toFixed(1)} dB over room floor, ${margin.toFixed(1)} dB below limit.`
-        : `Oben ruhig: Stimme +${vd.toFixed(1)} dB über Ruhebasis, ${margin.toFixed(1)} dB unter Richtwert.`;
+        ? `${raw} dB(A) (no surcharge) — safely under ${limit} dB(A), quiet upstairs`
+        : `${raw} dB(A) (kein Zuschlag) — sicher unter ${limit} dB(A), oben ruhig geblieben`;
     }
     if (entry.status === "moderate") {
-      return vd >= 6
-        ? (en ? `Voice noticeable (+${vd.toFixed(1)} dB) — try trimming headset gain slightly.` : `Stimme spürbar (+${vd.toFixed(1)} dB) — beim nächsten Mal Headset minimal zurücknehmen.`)
-        : (en ? `Overall level close to ceiling (${entry.laeq.toFixed(1)} vs ${entry.ta_limit_dba} dB(A)).` : `Gesamtpegel nah am Richtwert (${entry.laeq.toFixed(1)} vs. ${entry.ta_limit_dba} dB(A)).`);
+      return en
+        ? `${raw} dB(A) (no surcharge) — close to ${limit} dB(A) limit (voice +${vd.toFixed(1)} dB)`
+        : `${raw} dB(A) (kein Zuschlag) — nah am ${limit} dB(A) Richtwert (Stimme +${vd.toFixed(1)} dB)`;
     }
-    return vd >= 10
-      ? (en ? `Voice carried upstairs (+${vd.toFixed(1)} dB) — cut headset / 250–1,000 Hz mids.` : `Stimme deutlich hörbar (+${vd.toFixed(1)} dB) — Headset bzw. Mitten 250–1.000 Hz absenken.`)
-      : (en ? `Overall level exceeded limit (${entry.laeq.toFixed(1)} > ${entry.ta_limit_dba} dB(A)) — lower master.` : `Gesamtpegel über Richtwert (${entry.laeq.toFixed(1)} > ${entry.ta_limit_dba} dB(A)) — Master absenken.`);
+    return en
+      ? `${raw} dB(A) (no surcharge) — above ${limit} dB(A) limit`
+      : `${raw} dB(A) (kein Zuschlag) — über ${limit} dB(A) Richtwert`;
   }
 
   function generateDemoData(nowSec) {
     const slots = [], rollups = [], scorecard = [], samples2s = [];
-    const cats = ["Yoga Session", "Pilates Session", "Fitness Session", "Functional Training", "Mindfulness Session"];
-    const baseSpeech = 24.8, baseLaeq = 31.6, minuteNow = Math.floor(nowSec / 60) * 60;
+    const baseLaeq = 30.3, baseSpeech = 27.7, minuteNow = Math.floor(nowSec / 60) * 60;
+
+    const todayTemplates = [
+      { startOff: -14400, endOff: -10800, cat: "Yoga Session", laeq: 30.8, vd: 1.5, lafmax: 34.4 },
+      { startOff: -7200, endOff: -3600, cat: "Pilates Session", laeq: 33.2, vd: 4.5, lafmax: 39.2 },
+      { startOff: -2400, endOff: 1200, cat: "Fitness Session", laeq: 34.6, vd: 11.5, lafmax: 42.8 },
+      { startOff: 3600, endOff: 7200, cat: "Mindfulness Session", laeq: 30.7, vd: 1.4, lafmax: 34.0 }
+    ];
+
+    const pastTemplates = [
+      { cat: "Yoga Session", laeq: 30.8, vd: 1.5, lafmax: 34.2 },
+      { cat: "Pilates Session", laeq: 31.8, vd: 4.5, lafmax: 37.8 },
+      { cat: "Functional Training", laeq: 34.6, vd: 11.5, lafmax: 43.1 }
+    ];
 
     for (let d = 13; d >= 0; d -= 1) {
       const dayBase = minuteNow - d * 86400;
-      const offs = d === 0 ? [-3600, 3600, 10800] : [-14400, -3600, 7200];
-      offs.forEach((off, idx) => {
-        const start = dayBase + off, end = start + 3600, cat = cats[(d + idx) % cats.length], slotId = `demo-${d}-${idx}`;
-        slots.push({ slot_id: slotId, start_ts: start, end_ts: end, category: cat });
+      const daySpecs = d === 0
+        ? todayTemplates
+        : [-14400, -3600, 7200].map((off, idx) => {
+          const tpl = pastTemplates[(d + idx) % pastTemplates.length];
+          return { startOff: off, endOff: off + 3600, cat: tpl.cat, laeq: tpl.laeq, vd: tpl.vd, lafmax: tpl.lafmax };
+        });
+
+      daySpecs.forEach((sp, idx) => {
+        const start = dayBase + sp.startOff, end = dayBase + sp.endOff, slotId = `demo-${d}-${idx}`;
+        slots.push({ slot_id: slotId, start_ts: start, end_ts: end, category: sp.cat });
         if (start < minuteNow) {
-          const status = (d === 1 && idx === 1) ? "elevated" : ((d === 0 && idx === 0) || (d === 3 && idx === 0)) ? "moderate" : "ok";
-          const vd = status === "elevated" ? 11.4 : status === "moderate" ? 7.3 : 3.2 + ((d + idx) % 3) * 0.6;
-          const laeq = status === "elevated" ? 36.2 : status === "moderate" ? 33.8 : 30.8 + ((d + idx) % 3) * 0.5;
           scorecard.push({
-            slot_id: slotId, start_ts: start, end_ts: end, category: cat,
+            slot_id: slotId, start_ts: start, end_ts: end, category: sp.cat,
             minute_count: Math.min(60, Math.floor((Math.min(end, minuteNow) - start) / 60)),
-            laeq: +laeq.toFixed(1), lafmax: +(status === "elevated" ? 44.1 : status === "moderate" ? 40.4 : 36.2).toFixed(1),
-            leq_speech: +(baseSpeech + vd).toFixed(1), pause_laeq: baseLaeq, pause_speech: baseSpeech,
-            broadband_delta_db: +(laeq - baseLaeq).toFixed(1), speech_delta_db: +vd.toFixed(1),
-            ta_limit_dba: getTaLimit(start), status
+            laeq: +sp.laeq.toFixed(1), lafmax: +sp.lafmax.toFixed(1),
+            leq_speech: +(baseSpeech + sp.vd).toFixed(1), pause_laeq: baseLaeq, pause_speech: baseSpeech,
+            broadband_delta_db: +(sp.laeq - baseLaeq).toFixed(1), speech_delta_db: +sp.vd.toFixed(1),
+            ta_limit_dba: getTaLimit(start), status: "ok"
           });
         }
       });
 
-      for (let t = dayBase - 18000; t <= Math.min(minuteNow, dayBase + 14400); t += 120) {
+      const dayStop = Math.min(minuteNow, dayBase + 14400);
+      for (let t = dayBase - 18000; t <= dayStop; t += 120) {
         const slot = slots.find((s) => t >= s.start_ts && t < s.end_ts);
         const sc = slot ? scorecard.find((e) => e.slot_id === slot.slot_id) : null;
-        const wave = slot ? Math.sin((t - slot.start_ts) / 280) * 1.4 : 0;
-        const speech = slot ? baseSpeech + (sc ? sc.speech_delta_db : 4.2) + wave : baseSpeech + 0.4 * Math.sin(t / 180);
-        const laeq = slot ? (sc ? sc.laeq : 32.1) + wave * 0.6 : baseLaeq + 0.3 * Math.cos(t / 240);
-        rollups.push({ minute_ts: t, laeq: +laeq.toFixed(2), lafmax: +(laeq + (slot ? 4.8 : 2.5)).toFixed(2), leq_speech: +speech.toFixed(2), sample_count: 30 });
+        const wave = slot ? Math.sin((t - slot.start_ts) / 280) * 0.45 : 0;
+        const speech = slot ? baseSpeech + (sc ? sc.speech_delta_db : 1.5) + wave : baseSpeech + 0.3 * Math.sin(t / 180);
+        const laeq = slot ? (sc ? sc.laeq : 30.8) + wave * 0.5 : baseLaeq + 0.25 * Math.cos(t / 240);
+        rollups.push({ minute_ts: t, laeq: +laeq.toFixed(2), lafmax: +(laeq + (slot ? 4.5 : 2.1)).toFixed(2), leq_speech: +speech.toFixed(2), sample_count: 30 });
       }
     }
 
     for (let t = nowSec - 7200; t <= nowSec; t += 2) {
-      const inSlot = slots.some((s) => t >= s.start_ts && t <= s.end_ts);
-      const wave = Math.sin(t / 25) * 1.3 + Math.cos(t / 7) * 0.6;
-      const speech = inSlot ? baseSpeech + (t >= nowSec - 1800 ? 4.4 : 7.4) + wave : baseSpeech + 0.5 + wave * 0.4;
-      const laeq = inSlot ? 32.2 + wave * 0.7 : baseLaeq + 0.3 + wave * 0.3;
-      samples2s.push({ ts: t, laeq: +laeq.toFixed(2), lafmax: +(laeq + (inSlot ? 4.5 : 2.1)).toFixed(2), leq_speech: +speech.toFixed(2) });
+      const slot = slots.find((s) => t >= s.start_ts && t <= s.end_ts);
+      const sc = slot ? scorecard.find((e) => e.slot_id === slot.slot_id) : null;
+      const wave = Math.sin(t / 28) * 0.35 + Math.cos(t / 9) * 0.2;
+      const speech = sc ? baseSpeech + sc.speech_delta_db + wave : baseSpeech + 0.2 + wave * 0.3;
+      const laeq = sc ? sc.laeq + wave * 0.4 : baseLaeq + 0.15 + wave * 0.25;
+      samples2s.push({ ts: t, laeq: +laeq.toFixed(2), lafmax: +(laeq + (sc ? 4.4 : 1.9)).toFixed(2), leq_speech: +speech.toFixed(2) });
     }
 
     scorecard.sort((a, b) => b.start_ts - a.start_ts);
     return {
       server_ts: nowSec,
-      state: { active: true, runtime_state: "CAPTURING", mode: "AUTO", updated_ts: nowSec, next_window_start_ts: minuteNow + 3600, current_window_end_ts: minuteNow + 1800, hardware_floor_dba: 29.5, calibrated: true },
+      state: { active: true, runtime_state: "CAPTURING", mode: "AUTO", updated_ts: nowSec, next_window_start_ts: minuteNow + 3600, current_window_end_ts: minuteNow + 1200, hardware_floor_dba: 29.5, calibrated: true },
       baseline: { laeq_l90: baseLaeq, speech_l90: baseSpeech, pause_minutes_used: 184 },
       samples_2s: samples2s, rollups_1m: rollups, course_slots: slots, course_scorecard: scorecard
     };
@@ -260,7 +363,8 @@
 
   window.MK_I18N = {
     getStrings, translateCategory, getBerlinHour, getTaLimit, formatTime, formatTimeShort,
-    formatHms, formatDayLabel, formatTimeRange, formatStatusLabel, formatWinBadge,
+    formatHms, formatDayLabel, formatTimeRange, formatStatusLabel, formatKtPill,
+    formatMainBaseLegend, formatMixerDbaReadout, formatMainCursorReadout, formatWinBadge,
     formatHeroCopy, formatSessionTakeaway, generateDemoData
   };
 })();

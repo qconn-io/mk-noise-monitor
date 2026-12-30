@@ -57,6 +57,8 @@
             <span id="mixer-window-note" class="mixer-window-note">16-Sek.-Glättung</span>
           </div>
 
+          <div id="mixer-dba-readout" class="mixer-dba-readout">Ruhemodus · Grenzwert 35.0 dB(A) · Ruhebasis 30.3 dB(A)</div>
+
           <div class="gauge-wrap">
             <div class="gauge-labels" aria-hidden="true">
               <span id="gauge-lbl-green" class="gauge-zone-lbl zone-green-lbl">Ruhig (Ziel)</span>
@@ -88,6 +90,38 @@
         </div>
       </section>
 
+      <section id="kt-panel" class="panel kt-panel" aria-labelledby="kt-heading">
+        <div class="kt-header">
+          <div class="title-with-badge">
+            <h2 id="kt-heading" class="section-title">TA Lärm Zuschläge (Anhang A.2.5.2)</h2>
+            <span id="kt-active-pill" class="win-badge tone-noticeable">Max. +6 dB aktiv (gesetzl. Obergrenze K_T, nicht kumulativ)</span>
+          </div>
+        </div>
+
+        <div class="kt-controls-grid">
+          <label class="kt-toggle-card" for="chk-kt-music">
+            <input type="checkbox" id="chk-kt-music" class="kt-checkbox" checked>
+            <span class="kt-toggle-copy">
+              <strong id="kt-music-title" class="kt-toggle-title">Hörbare Musik / Rhythmus (+3 dB)</strong>
+              <span id="kt-music-sub" class="kt-toggle-sub">TA Lärm A.2.5.2 — mäßige Ton-/Informationshaltigkeit</span>
+            </span>
+          </label>
+
+          <label class="kt-toggle-card" for="chk-kt-voice">
+            <input type="checkbox" id="chk-kt-voice" class="kt-checkbox" checked>
+            <span class="kt-toggle-copy">
+              <strong id="kt-voice-title" class="kt-toggle-title">Verständliche Trainer-Stimme / Headset (+6 dB)</strong>
+              <span id="kt-voice-sub" class="kt-toggle-sub">TA Lärm A.2.5.2 — starke Informationshaltigkeit (Sprache)</span>
+            </span>
+          </label>
+        </div>
+
+        <div id="kt-legal-explain" class="kt-legal-explain">
+          <strong id="kt-legal-title">Warum gelten diese Zuschläge rechtlich?</strong>
+          <span id="kt-legal-body">Nach TA Lärm Nr. 6.2 liegt der Innenraum-Richtwert tagsüber bei 35 dB(A) (nachts 25 dB(A)) für den Beurteilungspegel (Lr). Weil das menschliche Gehirn erkennbare Musik (+3 dB) und vor allem verständliche Mikrofon-/Trainer-Stimmen (+6 dB) unwillkürlich mitverfolgt, schreibt TA Lärm Anhang A.2.5.2 einen nicht-kumulativen Zuschlag von +3 dB bzw. maximal +6 dB vor — jedoch nur in Zeitabschnitten, in denen Musik oder Stimme tatsächlich über den stillen Raum-Ruhepegel hinausragen. Praktischer Vorteil fürs Studio: Wird das Headset so eingepegelt, dass oben keine Sprache mehr heraushörbar ist, entfällt der +6-dB-Stimmzuschlag sofort. (Hinweis: Offizielle TA-Lärm-Messungen mitteln Lr über 16 Std. tags / lauteste Nachtstunde; hier wird der Live-Kurspegel zur direkten Mischpult-Orientierung gezeigt.)</span>
+        </div>
+      </section>
+
       <section class="panel report-panel" aria-labelledby="report-heading">
         <div class="section-header">
           <div class="section-title-group">
@@ -115,8 +149,8 @@
       <section class="panel timeline-panel" aria-labelledby="timeline-heading">
         <div class="section-header">
           <div class="section-title-group">
-            <h2 id="timeline-heading" class="section-title">Zeitverlauf: Wie stark trägt Schall nach oben?</h2>
-            <p id="timeline-subtitle" class="section-subtitle">Anstieg über den stillen Raum-Ruhepegel (0 dB = Ruhe · ab +6 dB spürbar · ab +10 dB deutlich hörbar)</p>
+            <h2 id="timeline-heading" class="section-title">Zeitverlauf: Raumpegel &amp; wirksamer TA-Lärm-Pegel in dB(A)</h2>
+            <p id="timeline-subtitle" class="section-subtitle">Gemessener Rohpegel, wirksamer Beurteilungspegel inkl. aktivem Zuschlag und 35 dB(A) Tag-Grenzwert (nachts 25 dB(A))</p>
           </div>
 
           <div class="timeline-controls">
@@ -133,9 +167,10 @@
         <div class="timeline-readout-bar">
           <div id="main-cursor-readout" class="main-cursor-readout">Bewege Maus oder Finger über den Verlauf für Details</div>
           <div class="timeline-legend">
-            <span class="legend-chip"><i class="swatch swatch-penetration"></i><span id="leg-main-line">Übertragung (+dB)</span></span>
-            <span class="legend-chip"><i class="swatch swatch-plus6"></i><span id="leg-main-p6">Spürbar (+6 dB)</span></span>
-            <span class="legend-chip"><i class="swatch swatch-plus10"></i><span id="leg-main-p10">Deutlich hörbar (+10 dB)</span></span>
+            <span class="legend-chip"><i class="swatch swatch-effective"></i><span id="leg-main-eff">Wirksamer Pegel (inkl. Zuschlag)</span></span>
+            <span class="legend-chip"><i class="swatch swatch-raw"></i><span id="leg-main-raw">Gemessener Rohpegel LAeq</span></span>
+            <span class="legend-chip"><i class="swatch swatch-ta"></i><span id="leg-main-ta">TA Lärm Grenzwert (35 / 25 dB(A))</span></span>
+            <span class="legend-chip"><i class="swatch swatch-l90"></i><span id="leg-main-base">Ruhepegel (30.3 dB(A))</span></span>
             <span class="legend-chip"><i class="swatch swatch-slot"></i><span id="leg-main-slot">Kursfenster</span></span>
           </div>
         </div>

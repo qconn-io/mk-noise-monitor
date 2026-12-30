@@ -8,6 +8,9 @@
   const POLL_MS = Math.max(1000, Number(RAW_CFG.livePollMs) || 5000);
   const DEMO_MODE = PARAMS.get("demo") === "1";
 
+  const KT_STORAGE_MUSIC = "mk_noise_kt_music";
+  const KT_STORAGE_VOICE = "mk_noise_kt_voice";
+
   const RANGES = {
     live: { key: "live", windowSec: 7200, days: 1, maxGapSec: 16, poll: true },
     today: { key: "today", windowSec: 86400, days: 1, maxGapSec: 210, poll: true },
@@ -24,6 +27,8 @@
 
   const state = {
     lang: resolveInitialLang(),
+    ktMusic: resolveInitialToggle(KT_STORAGE_MUSIC),
+    ktVoice: resolveInitialToggle(KT_STORAGE_VOICE),
     reportDays: 1,
     chartRange: "live",
     liveData: null,
@@ -49,6 +54,41 @@
     return "de";
   }
 
+  function resolveInitialToggle(key) {
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === "false") return false;
+      if (saved === "true") return true;
+    } catch (_) {}
+    return true;
+  }
+
+  function computeSurchargeKt(laeq, leqSpeech, baseLaeq, baseSpeech, musicOn, voiceOn) {
+    const bLaeq = Number.isFinite(baseLaeq) ? baseLaeq : 30.3;
+    const bSpeech = Number.isFinite(baseSpeech) ? baseSpeech : 27.7;
+    const broadbandDelta = laeq - bLaeq;
+    const speechDelta = Number.isFinite(leqSpeech) ? (leqSpeech - bSpeech) : broadbandDelta;
+    const voiceKt = !voiceOn ? 0 : (speechDelta >= 6.0 ? 6.0 : (speechDelta >= 3.5 ? 3.0 : 0));
+    const musicKt = !musicOn ? 0 : ((broadbandDelta >= 2.0 || speechDelta >= 3.5) ? 3.0 : 0);
+    const appliedKt = Math.min(6.0, Math.max(voiceKt, musicKt));
+    const effectiveLr = laeq + appliedKt;
+    return { appliedKt, effectiveLr, broadbandDelta, speechDelta, voiceKt, musicKt };
+  }
+
+  function evaluateSessionRow(row, base) {
+    const bLaeq = Number.isFinite(row.pause_laeq) ? row.pause_laeq : base.laeq_l90;
+    const bSpeech = Number.isFinite(row.pause_speech) ? row.pause_speech : base.speech_l90;
+    const res = computeSurchargeKt(row.laeq, row.leq_speech, bLaeq, bSpeech, state.ktMusic, state.ktVoice);
+    const limit = Number.isFinite(row.ta_limit_dba) ? row.ta_limit_dba : I18N.getTaLimit(row.start_ts);
+    let status = "ok";
+    if (res.effectiveLr > limit) {
+      status = "elevated";
+    } else if (res.effectiveLr > limit - 1.5 || res.speechDelta >= 6.0 || res.appliedKt >= 3.0) {
+      status = "moderate";
+    }
+    return Object.assign({}, row, res, { ta_limit_dba: limit, status });
+  }
+
   function logMean(vals) {
     let sum = 0;
     for (let i = 0; i < vals.length; i += 1) sum += Math.pow(10, vals[i] / 10);
@@ -58,7 +98,7 @@
   const getNowSec = () => (state.liveData && state.liveData.server_ts) || Math.floor(Date.now() / 1000);
   const getBaseline = () => (state.liveData && state.liveData.baseline) ||
     (state.history[state.reportDays] && state.history[state.reportDays].baseline) ||
-    { laeq_l90: 31.8, speech_l90: 25.0, pause_minutes_used: 0 };
+    { laeq_l90: 30.3, speech_l90: 27.7, pause_minutes_used: 0 };
   const getMonitorState = () => (state.liveData && state.liveData.state) ||
     (state.history[1] && state.history[1].state) ||
     { active: false, runtime_state: "IDLE_SCHEDULE", hardware_floor_dba: 29.5, next_window_start_ts: null };
@@ -146,6 +186,16 @@
     renderAll();
   }
 
+  function renderKtControls() {
+    const base = getBaseline();
+    $("chk-kt-music").checked = state.ktMusic;
+    $("chk-kt-voice").checked = state.ktVoice;
+    const pill = $("kt-active-pill");
+    pill.textContent = I18N.formatKtPill(state.ktMusic, state.ktVoice, state.lang);
+    pill.className = "win-badge " + ((state.ktMusic || state.ktVoice) ? "tone-noticeable" : "tone-neutral");
+    $("leg-main-base").textContent = I18N.formatMainBaseLegend(base.laeq_l90, state.lang);
+  }
+
   function renderSyncPill() {
     const pill = $("sync-pill"), text = $("sync-text"), lang = state.lang, st = getMonitorState();
     pill.classList.remove("is-live", "is-warn");
@@ -192,12 +242,14 @@
     }
 
     if (!liveWin) {
+      const idleLimit = I18N.getTaLimit(nowSec);
       card.classList.add("state-idle");
       $("hero-icon").innerHTML = HERO_ICONS.idle;
       const copy = I18N.formatHeroCopy("idle", lang, { nextTs: st.next_window_start_ts, nowSec });
       $("hero-badge").textContent = copy.badge;
       $("hero-headline").textContent = copy.headline;
       $("hero-body").textContent = copy.body;
+      $("mixer-dba-readout").textContent = I18N.formatMixerDbaReadout(null, null, idleLimit, base.laeq_l90, lang);
       tipBox.hidden = true;
       $("gauge-pin").style.left = "8%";
       $("gauge-track").setAttribute("aria-valuenow", "8");
@@ -209,36 +261,42 @@
     }
 
     const taLimit = I18N.getTaLimit(liveWin.ts);
-    const voiceDelta = liveWin.leqSpeech - base.speech_l90;
-    const isRed = liveWin.laeq > taLimit || liveWin.lafmax > taLimit + 10 || voiceDelta >= 10;
-    const isAmber = !isRed && (voiceDelta >= 6 || liveWin.laeq > taLimit - 1);
+    const evalRes = computeSurchargeKt(liveWin.laeq, liveWin.leqSpeech, base.laeq_l90, base.speech_l90, state.ktMusic, state.ktVoice);
+    const { appliedKt, effectiveLr, speechDelta } = evalRes;
+
+    const isRed = effectiveLr > taLimit || liveWin.lafmax > taLimit + 10 || speechDelta >= 10.0;
+    const isAmber = !isRed && (speechDelta >= 6.0 || effectiveLr > taLimit - 1.5 || (speechDelta >= 3.5 && appliedKt > 0));
     const kind = isRed ? "red" : isAmber ? "amber" : "green";
 
     card.classList.add("state-" + kind);
     $("hero-icon").innerHTML = HERO_ICONS[kind];
-    const copy = I18N.formatHeroCopy(kind, lang, { voiceHigh: voiceDelta >= 6 });
+    const copy = I18N.formatHeroCopy(kind, lang, { voiceHigh: speechDelta >= 6.0 });
     $("hero-badge").textContent = copy.badge;
     $("hero-headline").textContent = copy.headline;
     $("hero-body").textContent = copy.body;
+    $("mixer-dba-readout").textContent = I18N.formatMixerDbaReadout(liveWin, evalRes, taLimit, base.laeq_l90, lang);
     tipBox.hidden = kind === "green";
     if (!tipBox.hidden) {
       $("hero-tip-label").textContent = copy.tipLabel;
       $("hero-tip-text").textContent = copy.tipText;
     }
 
+    const greenSpan = Math.max(1.5, (taLimit - 1.5) - base.laeq_l90);
     const pct = kind === "red"
-      ? clamp(voiceDelta >= 10 ? 80 + clamp((voiceDelta - 10) / 5, 0, 1) * 20 : 80 + clamp((liveWin.laeq - taLimit) / 5, 0, 1) * 20, 81, 98)
+      ? clamp(81 + Math.max(clamp((effectiveLr - taLimit) / 8, 0, 1), clamp((speechDelta - 10) / 5, 0, 1)) * 17, 81, 98)
       : kind === "amber"
-        ? clamp(voiceDelta >= 6 ? 60 + clamp((voiceDelta - 6) / 4, 0, 1) * 20 : 68, 61, 79)
-        : clamp((clamp(voiceDelta, 0, 6) / 6) * 60, 2, 59);
+        ? clamp(61 + Math.max(clamp((effectiveLr - (taLimit - 1.5)) / 1.5, 0, 1), speechDelta >= 6 ? clamp((speechDelta - 6) / 4, 0, 1) : 0.35) * 18, 61, 79)
+        : clamp(4 + Math.max(clamp((effectiveLr - base.laeq_l90) / greenSpan, 0, 1), clamp(speechDelta / 6, 0, 1) * 0.9) * 55, 4, 59);
     $("gauge-pin").style.left = pct.toFixed(1) + "%";
     $("gauge-track").setAttribute("aria-valuenow", String(Math.round(pct)));
 
-    const vStatus = voiceDelta >= 10 ? "elevated" : voiceDelta >= 6 ? "moderate" : "ok";
+    const vStatus = speechDelta >= 10 ? "elevated" : speechDelta >= 6 ? "moderate" : "ok";
     chipVoice.classList.add(vStatus === "ok" ? "tone-good" : vStatus === "moderate" ? "tone-noticeable" : "tone-action");
-    chipMusic.classList.add(liveWin.laeq > taLimit ? "tone-action" : liveWin.laeq > taLimit - 1 ? "tone-noticeable" : "tone-good");
-    $("chip-voice-val").textContent = `${voiceDelta >= 0 ? "+" : ""}${voiceDelta.toFixed(1)} dB · ${I18N.formatStatusLabel(vStatus, lang)}`;
-    $("chip-music-val").textContent = `${liveWin.laeq.toFixed(1)} / ${taLimit.toFixed(0)} dB(A)`;
+    chipMusic.classList.add(effectiveLr > taLimit ? "tone-action" : effectiveLr > taLimit - 1.5 ? "tone-noticeable" : "tone-good");
+    $("chip-voice-val").textContent = `${speechDelta >= 0 ? "+" : ""}${speechDelta.toFixed(1)} dB · ${I18N.formatStatusLabel(vStatus, lang)}`;
+    $("chip-music-val").textContent = appliedKt > 0
+      ? `${effectiveLr.toFixed(1)} / ${taLimit.toFixed(0)} dB(A) (+${appliedKt.toFixed(0)} dB)`
+      : `${effectiveLr.toFixed(1)} / ${taLimit.toFixed(0)} dB(A)`;
   }
 
   function makeEl(tag, cls, text) {
@@ -249,9 +307,10 @@
   }
 
   function renderReport() {
-    const lang = state.lang, nowSec = getNowSec(), hist = state.history[state.reportDays];
+    const lang = state.lang, nowSec = getNowSec(), base = getBaseline(), hist = state.history[state.reportDays];
     const cutoff = nowSec - state.reportDays * 86400;
-    const entries = ((hist && hist.course_scorecard) || []).filter((e) => e.end_ts >= cutoff);
+    const rawEntries = ((hist && hist.course_scorecard) || []).filter((e) => e.end_ts >= cutoff);
+    const entries = rawEntries.map((row) => evaluateSessionRow(row, base));
     const okCount = entries.filter((e) => e.status === "ok").length;
 
     const badge = $("report-win-badge");
@@ -358,36 +417,69 @@
     ctx.restore();
   }
 
-  function drawThresholdFills(u) {
-    const xs = u.data[0], ys = u.data[1];
-    if (!xs || !xs.length) return;
-    const ctx = u.ctx, { left, top, width, height } = u.bbox;
-    const y6 = u.valToPos(6, "y", true), y10 = u.valToPos(10, "y", true);
+  function fillClampedRun(u, xs, ys, startIdx, endIdx, yClipTop, yClipBot, yBase, color) {
+    if (endIdx < startIdx || yClipBot <= yClipTop) return;
+    const ctx = u.ctx, { left, width } = u.bbox;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, yClipTop, width, yClipBot - yClipTop);
+    ctx.clip();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    const firstX = u.valToPos(xs[startIdx], "x", true);
+    ctx.moveTo(firstX, yBase);
+    for (let i = startIdx; i <= endIdx; i += 1) {
+      ctx.lineTo(u.valToPos(xs[i], "x", true), u.valToPos(ys[i], "y", true));
+    }
+    ctx.lineTo(u.valToPos(xs[endIdx], "x", true), yBase);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 
-    const paintBand = (yBottom, yTop, color) => {
-      if (yBottom <= yTop) return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(left, yTop, width, yBottom - yTop);
-      ctx.clip();
-      ctx.fillStyle = color;
-      let inSeg = false, startX = 0, prevX = 0;
-      for (let i = 0; i < xs.length; i += 1) {
-        const v = ys[i];
-        if (v === null || v === undefined) {
-          if (inSeg) { ctx.lineTo(prevX, yBottom); ctx.lineTo(startX, yBottom); ctx.closePath(); ctx.fill(); inSeg = false; }
-          continue;
-        }
-        const px = u.valToPos(xs[i], "x", true), py = u.valToPos(v, "y", true);
-        if (!inSeg) { ctx.beginPath(); ctx.moveTo(px, yBottom); ctx.lineTo(px, py); startX = px; inSeg = true; }
-        else ctx.lineTo(px, py);
-        prevX = px;
+  function drawMainThresholdFills(u) {
+    const xs = u.data[0], effs = u.data[1], limits = u.data[3], kts = (state.meta.main && state.meta.main.kts) || [];
+    if (!xs || !xs.length) return;
+    const { top, height } = u.bbox, bot = top + height;
+
+    let i = 0;
+    while (i < xs.length) {
+      if (effs[i] === null || effs[i] === undefined || limits[i] === null || limits[i] === undefined) {
+        i += 1;
+        continue;
       }
-      if (inSeg) { ctx.lineTo(prevX, yBottom); ctx.lineTo(startX, yBottom); ctx.closePath(); ctx.fill(); }
-      ctx.restore();
-    };
-    paintBand(Math.min(top + height, y6), Math.max(top, y10), "rgba(245, 158, 11, 0.16)");
-    paintBand(Math.min(top + height, y10), top, "rgba(220, 38, 38, 0.19)");
+      const lim = limits[i];
+      let j = i, hasRed = effs[i] > lim;
+      while (j + 1 < xs.length && effs[j + 1] !== null && effs[j + 1] !== undefined && limits[j + 1] === lim) {
+        j += 1;
+        if (effs[j] > lim) hasRed = true;
+      }
+      const yLim = u.valToPos(lim, "y", true);
+      if (hasRed && yLim > top) {
+        fillClampedRun(u, xs, effs, i, j, top, Math.min(bot, yLim), Math.min(bot, yLim), "rgba(220, 38, 38, 0.20)");
+      }
+      i = j + 1;
+    }
+
+    i = 0;
+    while (i < xs.length) {
+      if (effs[i] === null || effs[i] === undefined || limits[i] === null || limits[i] === undefined || !(kts[i] > 0)) {
+        i += 1;
+        continue;
+      }
+      const lim = limits[i];
+      let j = i, hasAmber = effs[i] > lim - 1.5;
+      while (j + 1 < xs.length && effs[j + 1] !== null && effs[j + 1] !== undefined && limits[j + 1] === lim && kts[j + 1] > 0) {
+        j += 1;
+        if (effs[j] > lim - 1.5) hasAmber = true;
+      }
+      const yLim = u.valToPos(lim, "y", true);
+      const yAmberFloor = u.valToPos(lim - 1.5, "y", true);
+      if (hasAmber) {
+        fillClampedRun(u, xs, effs, i, j, Math.max(top, yLim), Math.min(bot, yAmberFloor), Math.min(bot, yAmberFloor), "rgba(245, 158, 11, 0.16)");
+      }
+      i = j + 1;
+    }
   }
 
   const formatAxisTime = (vals, isMultiDay) => vals.map((v) => !Number.isFinite(v)
@@ -418,7 +510,7 @@
       scales: { x: { time: false, min: cfg.ext.min, max: cfg.ext.max }, y: cfg.yScale || { auto: true } },
       axes: [
         { stroke: "#64748b", grid: { stroke: "rgba(148, 163, 184, 0.18)" }, values: (_u, vals) => formatAxisTime(vals, cfg.isMultiDay) },
-        { stroke: "#64748b", size: 48, grid: { stroke: "rgba(148, 163, 184, 0.2)" }, values: cfg.yValues }
+        { stroke: "#64748b", size: cfg.yAxisSize || 52, grid: { stroke: "rgba(148, 163, 184, 0.2)" }, values: cfg.yValues }
       ],
       series: cfg.series,
       hooks: cfg.hooks
@@ -427,6 +519,8 @@
 
   function renderMainChart() {
     const lang = state.lang, spec = RANGES[state.chartRange], points = getRangePoints();
+    const base = getBaseline();
+    $("leg-main-base").textContent = I18N.formatMainBaseLegend(base.laeq_l90, lang);
     const emptyEl = $("empty-main"), mount = $("chart-main");
     if (!points.length) {
       if (state.charts.main) { state.charts.main.destroy(); state.charts.main = null; }
@@ -443,34 +537,55 @@
     }
 
     emptyEl.hidden = true;
-    const base = getBaseline(), slots = getAllSlots(), ext = getZoomExtents(points);
+    const slots = getAllSlots(), ext = getZoomExtents(points);
     const width = Math.max(280, $("chart-main-stage").clientWidth || 640);
-    const data = buildGapAwareSeries(points, spec.maxGapSec, (p) => {
+    const kts = [];
+    const built = buildGapAwareSeries(points, spec.maxGapSec, (p) => {
       const taLimit = I18N.getTaLimit(p.ts);
-      return [Number(Math.max(-2, p.leq_speech - base.speech_l90, p.laeq > taLimit ? 10 + (p.laeq - taLimit) : -2).toFixed(2)), 6.0, 10.0];
+      const res = computeSurchargeKt(p.laeq, p.leq_speech, base.laeq_l90, base.speech_l90, state.ktMusic, state.ktVoice);
+      return [
+        Number(res.effectiveLr.toFixed(2)),
+        Number(p.laeq.toFixed(2)),
+        taLimit,
+        Number(base.laeq_l90.toFixed(2)),
+        res.appliedKt
+      ];
     });
-    state.meta.main = { slots };
+    const data = built.slice(0, 5);
+    for (let idx = 0; idx < built[5].length; idx += 1) kts.push(built[5][idx]);
+    state.meta.main = { slots, kts, baseLaeq: base.laeq_l90 };
 
     if (state.charts.main) {
       state.charts.main.setData(data);
       state.charts.main.setScale("x", ext);
-      state.charts.main.setSize({ width, height: 260 });
+      state.charts.main.setSize({ width, height: 268 });
       return;
     }
 
+    const steppedPath = (window.uPlot && uPlot.paths && uPlot.paths.stepped) ? uPlot.paths.stepped({ align: 1 }) : undefined;
+
     state.charts.main = new uPlot(makePlotOpts({
-      width, height: 260, syncKey: "mk-main", ext, isMultiDay: spec.days > 1,
-      yScale: { auto: true, range: (_u, min, max) => [Math.min(-2, Math.floor(min)), Math.max(12, Math.ceil(max + 1))] },
-      yValues: (_u, vals) => vals.map((v) => (v > 0 ? "+" + v.toFixed(0) : v.toFixed(0)) + " dB"),
+      width, height: 268, syncKey: "mk-main", ext, isMultiDay: spec.days > 1, yAxisSize: 60,
+      yScale: {
+        auto: true,
+        range: (_u, min, max) => {
+          const b = (state.meta.main && state.meta.main.baseLaeq) || 30.3;
+          const lo = Math.min(23, Math.floor(b - 3), Number.isFinite(min) ? Math.floor(min) : 23);
+          const hi = Math.max(42, Number.isFinite(max) ? Math.ceil(max + 2) : 42);
+          return [lo, hi];
+        }
+      },
+      yValues: (_u, vals) => vals.map((v) => v.toFixed(0) + " dB(A)"),
       series: [
         {},
-        { stroke: "#0f766e", width: 2.2, spanGaps: false },
-        { stroke: "#d97706", width: 1.5, dash: [6, 5], spanGaps: false },
-        { stroke: "#dc2626", width: 1.5, dash: [6, 5], spanGaps: false }
+        { stroke: "#0f766e", width: 2.5, spanGaps: false },
+        { stroke: "#2563eb", width: 1.55, dash: [5, 4], spanGaps: false },
+        { stroke: "#dc2626", width: 1.65, dash: [7, 4], spanGaps: false, paths: steppedPath },
+        { stroke: "#64748b", width: 1.45, dash: [2, 4], spanGaps: false }
       ],
       hooks: {
         drawClear: [(u) => drawCourseSpans(u, (state.meta.main && state.meta.main.slots) || [], state.lang)],
-        drawAxes: [(u) => drawThresholdFills(u)],
+        drawAxes: [(u) => drawMainThresholdFills(u)],
         setSelect: [handleSelectZoom],
         setCursor: [(u) => {
           const idx = u.cursor.idx, el = $("main-cursor-readout"), l = state.lang;
@@ -478,13 +593,17 @@
             el.textContent = l === "en" ? "Move pointer over timeline for details" : "Bewege Maus oder Finger über den Verlauf für Details";
             return;
           }
-          const ts = u.data[0][idx], val = u.data[1][idx];
-          const slot = findSlotAt(ts, (state.meta.main && state.meta.main.slots) || []);
-          const status = val >= 10 ? "elevated" : val >= 6 ? "moderate" : "ok";
-          const parts = [I18N.formatTime(ts, l)];
-          if (slot) parts.push(I18N.translateCategory(slot.category, l));
-          parts.push(`${I18N.formatStatusLabel(status, l)} (${val >= 0 ? "+" : ""}${val.toFixed(1)} dB)`);
-          el.textContent = parts.join(" · ");
+          const meta = state.meta.main || {};
+          const slot = findSlotAt(u.data[0][idx], meta.slots || []);
+          el.textContent = I18N.formatMainCursorReadout({
+            ts: u.data[0][idx],
+            slot,
+            effectiveLr: u.data[1][idx],
+            rawLaeq: u.data[2][idx],
+            taLimit: u.data[3][idx],
+            baseLaeq: u.data[4][idx],
+            appliedKt: (meta.kts && meta.kts[idx]) || 0
+          }, l);
         }]
       }
     }), data, mount);
@@ -597,6 +716,7 @@
   }
 
   function renderAll() {
+    renderKtControls();
     renderSyncPill();
     renderHero();
     renderReport();
@@ -607,6 +727,22 @@
 
   function bindEvents() {
     document.querySelectorAll(".lang-btn").forEach((btn) => btn.addEventListener("click", () => setLanguage(btn.dataset.lang)));
+
+    const onKtToggle = () => {
+      state.ktMusic = $("chk-kt-music").checked;
+      state.ktVoice = $("chk-kt-voice").checked;
+      try {
+        localStorage.setItem(KT_STORAGE_MUSIC, state.ktMusic ? "true" : "false");
+        localStorage.setItem(KT_STORAGE_VOICE, state.ktVoice ? "true" : "false");
+      } catch (_) {}
+      renderKtControls();
+      renderHero();
+      renderReport();
+      renderMainChart();
+    };
+    $("chk-kt-music").addEventListener("change", onKtToggle);
+    $("chk-kt-voice").addEventListener("change", onKtToggle);
+
     document.querySelectorAll(".report-range-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         state.reportDays = Number(btn.dataset.days) || 1;
@@ -648,7 +784,7 @@
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(() => {
         const mw = $("chart-main-stage").clientWidth;
-        if (state.charts.main && mw > 0) state.charts.main.setSize({ width: mw, height: 260 });
+        if (state.charts.main && mw > 0) state.charts.main.setSize({ width: mw, height: 268 });
         if ($("tech-drawer").open) {
           const bw = $("chart-broadband-stage").clientWidth, vw = $("chart-voice-stage").clientWidth;
           if (state.charts.broadband && bw > 0) state.charts.broadband.setSize({ width: bw, height: 244 });
