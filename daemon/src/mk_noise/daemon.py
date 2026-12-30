@@ -155,7 +155,11 @@ class NoiseMonitorDaemon:
             await self.capture_stream.stop()
             self.store.flush_open_minute()
 
-        if state_changed or (now_mono - self._last_upload_mono) >= 10.0:
+        pending = self.store.pending_counts()
+        has_backlog = (pending["samples_2s"] > 20) or (pending["rollups_1m"] > 1)
+        upload_interval = 2.0 if (has_backlog and self.uploader.last_upload_error is None) else 10.0
+
+        if state_changed or (now_mono - self._last_upload_mono) >= upload_interval:
             self._last_upload_mono = now_mono
             snap = build_public_state_snapshot(
                 runtime_state=self.runtime_state,
@@ -173,10 +177,19 @@ class NoiseMonitorDaemon:
 
         if self.config.schedule_url and not self.sync_in_progress:
             needs_initial_sync = (self._last_auto_sync_mono == 0.0) and (len(windows) == 0)
-            needs_periodic_sync = (now_mono - self._last_auto_sync_mono) >= 43200.0
+            retry_interval = 300.0 if (self.last_sync_error is not None) else 43200.0
+            needs_periodic_sync = (self._last_auto_sync_mono > 0.0) and (
+                (now_mono - self._last_auto_sync_mono) >= retry_interval
+            )
             if needs_initial_sync or needs_periodic_sync:
                 self._last_auto_sync_mono = now_mono
-                self._bg_sync_task = asyncio.create_task(self.sync_schedule(days=7))
+                self._bg_sync_task = asyncio.create_task(self._run_bg_sync())
+
+    async def _run_bg_sync(self) -> None:
+        try:
+            await self.sync_schedule(days=7)
+        except Exception:
+            pass
 
     def _emit_transition_notification(self, prev: RuntimeState, curr: RuntimeState) -> None:
         if curr == RuntimeState.PAUSED_CALL and prev == RuntimeState.CAPTURING:

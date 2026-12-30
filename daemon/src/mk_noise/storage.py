@@ -168,13 +168,32 @@ CREATE INDEX IF NOT EXISTS idx_courses_private_time ON courses_private(start_ts,
 class LocalStore:
     """Single-owner SQLite WAL persistence with automatic 1-minute logarithmic rollup finalization."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, now_ts: int | None = None) -> None:
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA_SQL)
         self._open_minute_ts: int | None = None
+        self.recover_unfinalized_minutes(now_ts=now_ts)
+
+    def recover_unfinalized_minutes(self, now_ts: int | None = None) -> int:
+        ref_minute = ((int(time.time()) if now_ts is None else int(now_ts)) // 60) * 60
+        rows = self._conn.execute(
+            """
+            SELECT (s.ts / 60) * 60 AS m_ts, COUNT(*) AS cnt, r.sample_count AS r_cnt
+            FROM samples_2s s
+            LEFT JOIN rollups_1m r ON r.minute_ts = (s.ts / 60) * 60
+            WHERE (s.ts / 60) * 60 < ?
+            GROUP BY m_ts
+            HAVING r_cnt IS NULL OR r_cnt < cnt
+            ORDER BY m_ts ASC
+            """,
+            (ref_minute,),
+        ).fetchall()
+        for row in rows:
+            self.finalize_minute(int(row["m_ts"]))
+        return len(rows)
 
     def close(self) -> None:
         self.flush_open_minute()

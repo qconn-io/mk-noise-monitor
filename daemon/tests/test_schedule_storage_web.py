@@ -293,3 +293,25 @@ async def test_control_web_strict_localhost_and_endpoints(tmp_path: Path) -> Non
     finally:
         await runner.cleanup()
         await daemon.shutdown()
+
+
+def test_crash_recovery_finalizes_orphaned_minutes(tmp_path: Path) -> None:
+    db_path = tmp_path / "crash.db"
+    store1 = LocalStore(db_path, now_ts=1_798_650_010)
+    store1.record_sample(FrameMetrics(ts=1_798_650_000, laeq=30.0, lafmax=34.0, leq_speech=28.0))
+    store1.record_sample(FrameMetrics(ts=1_798_650_002, laeq=40.0, lafmax=45.0, leq_speech=38.0))
+    # Simulate sudden power loss / SIGKILL: close raw SQLite handle without flush_open_minute()
+    store1._conn.close()
+
+    # Reboot 2 minutes later: LocalStore must recover and energy-average the orphaned minute
+    store2 = LocalStore(db_path, now_ts=1_798_650_130)
+    try:
+        _, rollups, _ = store2.fetch_pending_upload(now_ts=1_798_650_130)
+        assert len(rollups) == 1
+        assert rollups[0].minute_ts == 1_798_650_000
+        assert rollups[0].sample_count == 2
+        assert abs(rollups[0].laeq - 37.40) < 0.05
+        assert rollups[0].lafmax == 45.0
+    finally:
+        store2.close()
+
